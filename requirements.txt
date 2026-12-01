@@ -1,0 +1,12 @@
+torch
+transformers
+datasets
+numpy
+pandas
+scipy
+jinja2
+matplotlib
+nbformat
+nbconvert
+ipykernel
+jupyter

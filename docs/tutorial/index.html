@@ -1,0 +1,751 @@
+<meta charset="utf-8">
+<title>Is Attention Low-Rank? Tutorial</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Public+Sans:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width figure "boards"; a sticky contents bar.
+   Dark-first chalkboard-ink palette in the spirit of the Topic 29 decks; light mirror for light viewers. */
+:root {
+  --bg: #111725; --panel: #182134; --panel2: #1f2a40; --line: #2c3953;
+  --fg: #e9e6dc; --muted: #9aa3b5; --faint: #6b7590;
+  --blue: #63b3e8; --yellow: #f2c94c; --coral: #ef7d62; --green: #5cc39a; --violet: #a98bf0;
+  --heat0: #182134; --heat1: #63b3e8;
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
+  --body: "Public Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #f6f4ee; --panel: #ffffff; --panel2: #efece3; --line: #d9d4c6;
+  --fg: #1d2333; --muted: #5a6172; --faint: #8a90a0;
+  --blue: #1f6fb2; --yellow: #a87a00; --coral: #c4502f; --green: #23845e; --violet: #6a4cc2;
+  --heat0: #ffffff; --heat1: #1f6fb2; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #f6f4ee; --panel: #ffffff; --panel2: #efece3; --line: #d9d4c6;
+  --fg: #1d2333; --muted: #5a6172; --faint: #8a90a0;
+  --blue: #1f6fb2; --yellow: #a87a00; --coral: #c4502f; --green: #23845e; --violet: #6a4cc2;
+  --heat0: #ffffff; --heat1: #1f6fb2; color-scheme: light; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.65 var(--body); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+a { color: var(--blue); text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.wrap { max-width: 1060px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 4rem; }
+.read { max-width: 68ch; }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; text-wrap: balance; line-height: 1.15; }
+h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); margin: 0 0 .6rem; letter-spacing: -.01em; }
+h2 { font-size: clamp(1.6rem, 3.2vw, 2.1rem); margin: 3.2rem 0 .4rem; }
+h3 { font-size: 1.25rem; margin: 1.8rem 0 .3rem; font-weight: 500; }
+.eyebrow { font: 600 .74rem/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--yellow); margin-top: 3.4rem; }
+.eyebrow + h2 { margin-top: .5rem; }
+p { margin: .6rem 0; }
+.lead { font-size: 1.15rem; color: var(--muted); max-width: 62ch; }
+.m { font-family: var(--mono); font-size: .93em; white-space: nowrap; }
+.big-m { font-family: var(--mono); font-size: 1.05rem; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: .7rem 1rem; margin: .8rem 0; overflow-x: auto; white-space: pre; }
+.baby { border-left: 3px solid var(--yellow); padding: .2rem 0 .2rem 1rem; margin: 1rem 0; }
+.baby b:first-child { color: var(--yellow); font-weight: 600; }
+.word { color: var(--yellow); font-weight: 600; }
+.muted { color: var(--muted); }
+small, .small { font-size: .86rem; }
+
+/* header + nav */
+header.hero { padding-block: 3.2rem 1.4rem; }
+.parts { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.2rem; }
+.parts a { text-decoration: none; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: .45rem .95rem; font-size: .92rem; }
+.parts a span { color: var(--yellow); font-family: var(--mono); margin-right: .35rem; }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+nav.toc .in { max-width: 1060px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: .5rem; display: flex; gap: 1.1rem; overflow-x: auto; white-space: nowrap; font-size: .88rem; }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover { color: var(--fg); }
+nav.toc b { color: var(--faint); font-weight: 600; }
+
+/* boards (interactive figures) */
+.board { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem; margin: 1.2rem 0; }
+.board-title { font: 600 .78rem/1.2 var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: .7rem; }
+.row { display: flex; flex-wrap: wrap; gap: 1.2rem; align-items: flex-start; }
+.row > * { min-width: 0; }
+.grow { flex: 1 1 300px; }
+.controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .3rem 0 .8rem; }
+button, .seg label { font: 500 .88rem var(--body); color: var(--fg); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: .42rem .8rem; cursor: pointer; }
+button:hover { border-color: var(--blue); }
+button.on, .seg input:checked + label { background: var(--blue); border-color: var(--blue); color: var(--bg); }
+.seg { display: inline-flex; gap: .35rem; flex-wrap: wrap; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg input:focus-visible + label { outline: 2px solid var(--yellow); outline-offset: 2px; }
+input[type=range] { accent-color: var(--yellow); width: min(320px, 100%); }
+.scroll { overflow-x: auto; }
+svg text { fill: var(--muted); font-family: var(--body); }
+.stat { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.statgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; margin: .6rem 0; }
+.statgrid div { background: var(--panel2); border-radius: 8px; padding: .55rem .7rem; }
+.statgrid .v { font: 500 1.35rem var(--mono); font-variant-numeric: tabular-nums; }
+.statgrid .l { font-size: .78rem; color: var(--muted); }
+.bar { height: 10px; background: var(--panel2); border-radius: 6px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--yellow); width: 0; transition: width .2s; }
+.legend { display: flex; flex-wrap: wrap; gap: .9rem; font-size: .82rem; color: var(--muted); margin-top: .4rem; }
+.legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: .35rem; border-radius: 2px; }
+.caption { font-size: .86rem; color: var(--muted); margin-top: .6rem; }
+
+/* token chips for the gossip game */
+.chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.chip { font: 500 .85rem var(--mono); padding: .22rem .45rem; border-radius: 6px; color: var(--bg); transition: background .35s; }
+
+/* study guide */
+.stage { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin: 1.1rem 0; overflow: hidden; }
+.stage > summary { list-style: none; cursor: pointer; padding: .9rem 1.1rem; display: flex; gap: .9rem; align-items: baseline; flex-wrap: wrap; }
+.stage > summary::-webkit-details-marker { display: none; }
+.stage > summary .n { font: 500 .85rem var(--mono); color: var(--yellow); }
+.stage > summary .t { font: 500 1.15rem var(--display); }
+.stage > summary .time { margin-left: auto; font-size: .8rem; color: var(--muted); }
+.stage > summary .star { color: var(--yellow); }
+.stage .body { padding: 0 1.1rem 1.1rem; display: grid; gap: .2rem; }
+.stage h4 { margin: .9rem 0 .2rem; font: 600 .76rem/1.2 var(--body); letter-spacing: .11em; text-transform: uppercase; color: var(--muted); }
+.stage ul { margin: .2rem 0; padding-left: 1.2rem; }
+.stage li { margin: .15rem 0; }
+.quiz details { background: var(--panel2); border-radius: 8px; padding: .5rem .8rem; margin: .4rem 0; }
+.quiz summary { cursor: pointer; }
+.quiz details p { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; letter-spacing: .05em; text-transform: uppercase; }
+td.m, td .m { white-space: nowrap; }
+.path { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; font-size: .92rem; }
+.path span { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: .25rem .55rem; }
+.path em { color: var(--faint); font-style: normal; }
+.qa details { border-bottom: 1px solid var(--line); padding: .7rem 0; }
+.qa summary { cursor: pointer; font-weight: 600; }
+.qa details p { color: var(--muted); }
+footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<header class="hero wrap">
+  <div class="eyebrow" style="margin-top:0">AI 211 · Group project, Proposal C · GPT-2 small on WikiText-2</div>
+  <h1>Is Attention Low-Rank?</h1>
+  <p class="lead">A baby-steps tutorial for our experiment, then a study guide that connects every idea to the Larson lecture handouts. Every picture on this page uses real GPT-2 numbers, not made-up ones.</p>
+  <div class="parts">
+    <a href="#tutorial"><span>A</span>The tutorial (no math needed)</a>
+    <a href="#study"><span>B</span>Study guide (the real linear algebra)</a>
+    <a href="#defend"><span>C</span>Defend the paper (Q&amp;A)</a>
+    <a href="#glossary"><span>D</span>Every symbol</a>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Contents"><div class="in">
+  <b>A</b><a href="#a1">Words looking</a><a href="#a2">No peeking</a><a href="#a3">Recipes</a><a href="#a4">Squish</a><a href="#a5">The sink</a><a href="#a6">Still talks?</a><a href="#a7">Longer texts</a><a href="#a8">Gossip</a><a href="#a9">Story</a>
+  <b>B</b><a href="#study">Stages</a><b>C</b><a href="#defend">Q&amp;A</a><b>D</b><a href="#glossary">Symbols</a>
+</div></nav>
+
+<main class="wrap">
+
+<!-- ======================================================================= PART A -->
+<section id="tutorial">
+<div class="eyebrow">Part A · The tutorial</div>
+<h2>The whole experiment, explained to a baby</h2>
+<div class="read">
+<p>No linear algebra needed. Each step starts with a picture, gives the baby version, and only then names the grown-up word. By the end you can explain the whole paper in five sentences.</p>
+</div>
+
+<!-- A1 -->
+<h3 id="a1">1. Words looking at words</h3>
+<div class="read">
+<p>A language model like GPT-2 reads a sentence one word at a time. Before guessing the next word, every word <b>looks back</b> at the earlier words and decides how much to care about each one.</p>
+<div class="baby"><b>Baby version.</b> Imagine 29 kids in a line. Each kid has 100 stickers and must hand all of them out to the kids in front of them (or keep some). A kid who gives 90 stickers to the first kid in line "cares" mostly about that kid.</div>
+<p>Write every kid's sticker choices in a big square table: one <b>row</b> per kid doing the looking, one <b>column</b> per kid being looked at. That table is the <span class="word">attention matrix</span>, called <span class="m">A</span>. Each row adds up to 100% (all stickers handed out). GPT-2 small makes 144 of these tables for every sentence, one per <span class="word">head</span>; each head is a different "habit" of looking.</p>
+</div>
+<div class="board">
+  <div class="board-title">Real GPT-2 attention for one sentence · hover or tap a row</div>
+  <div class="controls seg" role="radiogroup" aria-label="Choose a head">
+    <input type="radio" name="hsel" id="h-sink" value="sink" checked><label for="h-sink">Sink head</label>
+    <input type="radio" name="hsel" id="h-prev" value="previous"><label for="h-prev">Previous-word head</label>
+    <input type="radio" name="hsel" id="h-rich" value="rich"><label for="h-rich">Busy head</label>
+  </div>
+  <div class="row">
+    <div class="scroll"><svg id="heat1" role="img" aria-label="Attention matrix heatmap"></svg></div>
+    <div class="grow">
+      <p id="headnote" class="small"></p>
+      <p class="small"><b id="rowword">Hover a row</b> <span class="muted">gives its 100 stickers to:</span></p>
+      <div id="rowbars"></div>
+    </div>
+  </div>
+  <p class="caption">Darker blue = more stickers. Rows are the word doing the looking, columns are the word being looked at. Text: the first words of a WikiText-2 article.</p>
+</div>
+
+<!-- A2 -->
+<h3 id="a2">2. No peeking at the future</h3>
+<div class="read">
+<p>Look at the table again: the top-right half is always empty. A kid may only look at kids <b>in front</b> of them, never behind, because GPT-2 is trying to guess the next word and must not see it. This rule is called the <span class="word">causal mask</span>, and it makes the table <span class="word">lower triangular</span> (only the bottom-left triangle has numbers).</p>
+<p>One more thing to notice: the first kid can only look at themself, so their whole 100% goes on the diagonal. And every kid always keeps at least a tiny bit for themself (softmax never gives exactly zero). Hold on to these two facts; they matter in Part B.</p>
+</div>
+
+<!-- A3 -->
+<h3 id="a3">3. Recipes: what "rank" means</h3>
+<div class="read">
+<p>Some tables are secretly simple. Picture a quilt made by repeating one stripe pattern, just brighter in some rows and dimmer in others. You only need two short lists to rebuild it: <i>how bright each row is</i> and <i>what the stripe looks like</i>. That is a <b>one-ingredient recipe</b>.</p>
+<div class="baby"><b>Baby version.</b> <span class="word">Rank</span> = how many different ingredients you need to bake the table. Rank 1: one stripe pattern. Rank 2: two patterns mixed. A table that needs as many ingredients as it has rows is <span class="word">full rank</span>: nothing simpler hides inside it.</div>
+</div>
+<div class="board">
+  <div class="board-title">Build a table from ingredients</div>
+  <div class="controls">
+    <button id="ing1" class="on">1 ingredient</button><button id="ing2">2 ingredients</button><button id="ing3">3 ingredients</button>
+  </div>
+  <div class="row">
+    <div class="scroll"><svg id="recipe" role="img" aria-label="Rank recipe builder"></svg></div>
+    <div class="grow small">
+      <p>Each ingredient is a <b>column list</b> (left, how much of it each row gets) times a <b>row list</b> (top, the stripe pattern). Multiplying a column by a row like this is called an <span class="word">outer product</span>; it always gives a rank-1 table.</p>
+      <p>Adding ingredients adds patterns. The <span class="word">rank</span> of the table you see is <b id="rankout" class="stat">1</b>.</p>
+      <p class="muted">The big idea of our paper: if each attention table needs only a few ingredients, a computer can store a few short lists instead of the whole table. That is the promise of "low-rank attention".</p>
+    </div>
+  </div>
+</div>
+
+<!-- A4 -->
+<h3 id="a4">4. Squish it: keep only the biggest ingredients</h3>
+<div class="read">
+<p>Real tables are never exactly simple. But we can ask: <i>if I keep only the k most important ingredients, how close do I get?</i> A math tool called the <span class="word">SVD</span> (singular value decomposition) finds the ingredients and sorts them from most to least important. Each ingredient's importance is a number called a <span class="word">singular value</span>, σ.</p>
+<div class="baby"><b>Baby version.</b> It is like a blurry photo. Keep 1 ingredient and you see the rough shape. Keep more and it gets sharper. The <span class="word">energy bar</span> shows how much of the picture you kept.</div>
+</div>
+<div class="board">
+  <div class="board-title">Rebuild a real attention table from k ingredients</div>
+  <div class="controls seg" role="radiogroup" aria-label="Choose a head to squish">
+    <input type="radio" name="ksel" id="k-sink" value="sink" checked><label for="k-sink">Sink head</label>
+    <input type="radio" name="ksel" id="k-prev" value="previous"><label for="k-prev">Previous-word head</label>
+    <input type="radio" name="ksel" id="k-rich" value="rich"><label for="k-rich">Busy head</label>
+  </div>
+  <div class="controls">
+    <label for="kslider" class="small">ingredients kept, k = <b id="kval" class="stat">1</b> of <span id="kmax" class="stat">29</span></label>
+    <input type="range" id="kslider" min="1" max="29" value="1">
+    <label class="small"><input type="checkbox" id="remask" checked> re-apply "no peeking"</label>
+  </div>
+  <div class="row">
+    <div class="scroll"><svg id="heat2" role="img" aria-label="Rank-k reconstruction"></svg></div>
+    <div class="grow">
+      <div class="statgrid">
+        <div><div class="v" id="energy">0%</div><div class="l">energy kept (Σ of σ² kept)</div></div>
+        <div><div class="v" id="err">0%</div><div class="l">picture error</div></div>
+        <div><div class="v" id="k90box">1</div><div class="l">k needed for 90% energy</div></div>
+      </div>
+      <div class="bar" aria-hidden="true"><i id="energybar"></i></div>
+      <p class="small" style="margin-top:.8rem">Orange cells are <b>negative</b> stickers or stickers given to the <b>future</b>, which real attention never does. Untick "no peeking" to see how a squished table leaks into the forbidden triangle.</p>
+      <div class="scroll"><svg id="sigmas" role="img" aria-label="Singular values"></svg></div>
+      <p class="caption">Bars: every singular value σ of this head, biggest first. Yellow = kept.</p>
+    </div>
+  </div>
+</div>
+<div class="read">
+<p>Try the three heads. The <b>sink head</b> hits 90% energy with a single ingredient. The <b>previous-word head</b> (each word looks at the word just before it) needs almost all of them: a diagonal stripe cannot be built from a few patterns. Same model, same sentence, wildly different answers. That is why we measured all 144 heads.</p>
+</div>
+
+<!-- A5 -->
+<h3 id="a5">5. The trick: the "attention sink"</h3>
+<div class="read">
+<p>In experiment <b>E1</b> we squished all 144 heads on 50 real passages. The typical head needed only <b>3 of 256</b> ingredients for 90% energy. Random tables need 73. Amazing, right? Not so fast.</p>
+<div class="baby"><b>Baby version.</b> Many kids dump almost all their stickers on the <b>first kid</b> in line, whoever that is. Then almost every row looks the same, "everything to kid #1", and a table of identical rows is a one-ingredient recipe. It looks simple only because everyone is doing the same lazy thing.</div>
+<p>This lazy habit is called an <span class="word">attention sink</span>. In experiment <b>E2b</b> we removed the first word and measured again. The typical head jumped from <b>3 to 40</b> ingredients. Heads that dump more stickers on word 0 look more low-rank (correlation −0.76).</p>
+</div>
+<div class="board">
+  <div class="board-title">E1: ingredients for 90% energy, all 144 heads (out of 256) · median over 50 passages</div>
+  <div class="scroll"><svg id="e1heat" role="img" aria-label="k90 heatmap by layer and head"></svg></div>
+  <p class="caption">Yellow = few ingredients (low-rank). Layers 5–11 look almost rank 1; that is the sink. Early layers (0–4) are busy.</p>
+</div>
+
+<!-- A6 -->
+<h3 id="a6">6. Does the robot still talk? (the experiment that matters)</h3>
+<div class="read">
+<p>Looking simple is not the same as being unimportant. In <b>E4</b> we squished the tables <i>inside</i> GPT-2 while it read 16,000 real words, then measured how good its guesses were.</p>
+<div class="baby"><b>Baby version.</b> The score is <span class="word">perplexity</span>: "how many words is the robot torn between?" Lower is better. Normal GPT-2 on these windows: about <b class="stat" id="pplbase">44</b>. If squishing doubles it, the robot got twice as confused.</div>
+</div>
+<div class="board">
+  <div class="board-title">E4: perplexity when every head keeps only k ingredients</div>
+  <div class="scroll"><svg id="e4chart" role="img" aria-label="Perplexity versus rank k"></svg></div>
+  <div class="legend"><span><i style="background:var(--blue)"></i>rank k, every head</span><span><i style="background:var(--green)"></i>keep 90% / 99% / 99.9% energy</span><span><i style="background:var(--muted)"></i>normal GPT-2</span></div>
+  <p class="caption">Keeping 90% energy (about 26 ingredients) makes GPT-2 almost 3 times more confused. It needs about half of all ingredients (k = 128) to stay within 5%.</p>
+</div>
+<div class="read">
+<p>One more surprise. Squish just <b>one layer</b> to 8 ingredients and the robot gets only 1–6% worse. Squish <b>all twelve</b> and it gets 5 times worse. Small mistakes snowball as they pass up through the layers.</p>
+</div>
+
+<!-- A7 -->
+<h3 id="a7">7. Longer texts need more ingredients</h3>
+<div class="read">
+<p>A famous paper (Linformer, 2020) bet that a fixed number of ingredients is enough <i>no matter how long the text is</i>. In <b>E3</b> we tried texts of 64 to 1,024 words.</p>
+<div class="baby"><b>Baby version.</b> If the bet were right, the lines below would go flat. They go straight up: double the text, double the ingredients.</div>
+</div>
+<div class="board">
+  <div class="board-title">E3: effective rank vs. text length (both axes doubling)</div>
+  <div class="scroll"><svg id="e3chart" role="img" aria-label="Effective rank versus length"></svg></div>
+  <div class="legend"><span><i style="background:var(--blue)"></i>layers 0–4</span><span><i style="background:var(--violet)"></i>layers 5–11</span><span><i style="background:var(--coral)"></i>layers 5–11, first word removed</span><span><i style="background:var(--muted)"></i>random tables</span></div>
+  <p class="caption"><span class="word">Effective rank</span> is a soft ingredient count (it does not need a 90% cut-off). Every line rises with slope about 1, so the bet fails for GPT-2.</p>
+</div>
+
+<!-- A8 -->
+<h3 id="a8">8. The gossip game: why stacking layers is dangerous</h3>
+<div class="read">
+<p>Each attention layer replaces every word with a <b>mix</b> of earlier words. Do that again and again, and every word becomes the same blend.</p>
+<div class="baby"><b>Baby version.</b> Kids whisper to the kids in front of them, and everyone repeats an average of what they heard. After enough rounds the whole line says the same thing, and it is whatever the <b>first kid</b> said, because the first kid only listens to themself. In <b>E5</b> we played this game with GPT-2's real attention tables.</div>
+</div>
+<div class="board">
+  <div class="board-title">E5: the gossip game with GPT-2's real (head-averaged) attention</div>
+  <div class="controls">
+    <button id="g-step">Next layer</button><button id="g-play">Play 12 layers</button><button id="g-reset">Reset</button>
+    <span class="seg" role="radiogroup" aria-label="Gossip rule">
+      <input type="radio" name="gmode" id="gm-att" value="att" checked><label for="gm-att">attention only</label>
+      <input type="radio" name="gmode" id="gm-res" value="res"><label for="gm-res">keep half of yourself (residual)</label>
+    </span>
+  </div>
+  <p class="small">Layer <b id="g-depth" class="stat">0</b> · spread between words <b id="g-spread" class="stat">100%</b></p>
+  <div class="chips" id="chips"></div>
+  <div class="scroll" style="margin-top:1rem"><svg id="e5chart" role="img" aria-label="Distance from collapse by depth"></svg></div>
+  <div class="legend"><span><i style="background:var(--coral)"></i>attention only</span><span><i style="background:var(--blue)"></i>attention + residual</span><span><i style="background:var(--fg)"></i>real GPT-2</span></div>
+  <p class="caption">Colour = each word's starting "meaning", squashed to one number (its first principal component) and spread evenly from blue to yellow. Chart: median over 20 passages of how far the words are from all being equal (log scale). Real GPT-2 stays far from collapse because its other parts (MLPs, layer norms) keep words different.</p>
+</div>
+
+<!-- A9 -->
+<h3 id="a9">9. The whole paper in five sentences</h3>
+<div class="read">
+<ol>
+  <li>Attention is a table of "who looks at whom", and we asked whether it is secretly simple (low-rank).</li>
+  <li>Measured by energy, it looks extremely simple: 3 ingredients out of 256.</li>
+  <li>But that is mostly one lazy habit, the attention sink; without it the count jumps to 40, and it grows with text length.</li>
+  <li>When we actually squish the tables inside GPT-2, it gets 3 times more confused at 90% energy and needs about half of all ingredients to stay normal.</li>
+  <li>So "looks low-rank" does not mean "can be made low-rank", and the theory (rank, triangular determinants, Markov chains) explains why.</li>
+</ol>
+</div>
+</section>
+
+<!-- ======================================================================= PART B -->
+<section id="study">
+<div class="eyebrow">Part B · Study guide</div>
+<h2>From baby version to the real linear algebra</h2>
+<div class="read">
+<p>Eleven stages, each tied to a lecture handout in <span class="m">Lectures/</span>. Page numbers are PDF pages in the handout files. Each stage says where it shows up in our paper, gives the formula, then a self-check. Stars mark the stages you cannot skip.</p>
+<p><b>Short on time?</b> Do the starred stages only (about 6 hours):</p>
+<div class="path"><span>3 Rank</span><em>→</em><span>4 Triangular det</span><em>→</em><span>6 AᵀA and SVD</span><em>→</em><span>7 Low-rank approximation</span><em>→</em><span>8 Stochastic matrices</span><em>→</em><span>11 Put it together</span></div>
+</div>
+
+<details class="stage"><summary><span class="n">Stage 1</span><span class="t">Vectors, matrices and multiplication</span><span class="time">about 2 hrs</span></summary><div class="body">
+<h4>In our paper</h4><p>Every word is a vector of 768 numbers; a passage is a matrix <span class="m">X</span> (n × 768). Attention output <span class="m">AV</span>: each row is a weighted mix of the rows of <span class="m">V</span>. That "mix of rows" is the gossip game (A8).</p>
+<h4>The math</h4><div class="big-m">(AV)ᵢ = Σⱼ Aᵢⱼ Vⱼ        row i of AV = a linear combination of the rows of V</div>
+<h4>Read</h4><ul><li>Ch. 2 Matrices handout: 2.1 Operations with Matrices (p1), partitioned matrices (p13), linear combination of columns (p15)</li><li>Ch. 4 Vector Spaces handout: 4.1 Vectors in Rⁿ (p1)</li></ul>
+<h4>Watch</h4><ul><li><a href="https://www.youtube.com/watch?v=fNk_zzaMoSs" target="_blank" rel="noopener">3Blue1Brown, Vectors (Essence of LA, Ch. 1)</a></li><li><a href="https://www.youtube.com/watch?v=XkY2DOUCWMU" target="_blank" rel="noopener">3Blue1Brown, Matrix multiplication as composition (Ch. 4)</a></li><li><a href="https://www.youtube.com/watch?v=FX4C-JpTFgY" target="_blank" rel="noopener">MIT 18.06 (Strang), Lecture 3: four ways to multiply matrices</a></li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>If A is 256 × 256 and V is 256 × 64, what shape is AV?</summary><p>256 × 64. Inner sizes match (256), outer sizes remain.</p></details>
+<details><summary>Row 5 of A is (0.9, 0.1, 0, 0, …). What is row 5 of AV?</summary><p>0.9·(row 1 of V) + 0.1·(row 2 of V). Word 5's output is mostly word 1's value: that is the sink in action.</p></details></div>
+</div></details>
+
+<details class="stage"><summary><span class="n">Stage 2</span><span class="t">Dot products: where scores come from</span><span class="time">about 1.5 hrs</span></summary><div class="body">
+<h4>In our paper</h4><p>Each score is a dot product of a query and a key: <span class="m">Sᵢⱼ = qᵢ · kⱼ / √64</span>. The whole score matrix is one product <span class="m">S = QKᵀ / 8</span>.</p>
+<h4>The math</h4><div class="big-m">q · k = qᵀk = ‖q‖ ‖k‖ cos θ          S = Q Kᵀ / √d,   d = 64</div>
+<h4>Read</h4><ul><li>Ch. 5 Inner Product Spaces handout: 5.1 dot product (p9), angle and Cauchy–Schwarz (p12–13), dot product as uᵀv (p18)</li></ul>
+<h4>Watch</h4><ul><li><a href="https://www.youtube.com/watch?v=LyGKycYT2v0" target="_blank" rel="noopener">3Blue1Brown, Dot products and duality (Ch. 9)</a></li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>Why is S = QKᵀ "every dot product at once"?</summary><p>Entry (i, j) of QKᵀ is row i of Q times column j of Kᵀ, which is row j of K: exactly qᵢ · kⱼ.</p></details></div>
+</div></details>
+
+<details class="stage" open><summary><span class="n">Stage 3</span><span class="t">Rank, and Fact 1: rank(S) ≤ 64</span><span class="star">★</span><span class="time">about 1.5 hrs</span></summary><div class="body">
+<h4>In our paper</h4><p><b>Fact 1.</b> The 256 × 256 score matrix has rank at most 64, because it is built from 64-column pieces. Our notebook finds exactly 64 in all 144 heads; the singular values drop off a cliff after index 64 (the "Fact 1 / Fact 2" figure).</p>
+<h4>The math</h4><div class="big-m">rank(A) = dim(column space) = dim(row space) = number of pivots
+rank(QKᵀ) ≤ min(rank Q, rank K) ≤ 64
+rank-1 matrix = u vᵀ (outer product);   rank-k = sum of k outer products</div>
+<p class="small muted">Why the inequality: every column of QKᵀ is Q times something, so it lives in the column space of Q, which has dimension at most 64.</p>
+<h4>Read</h4><ul><li>Ch. 4 Vector Spaces handout: 4.4 spanning sets and linear independence (p38), 4.6 Rank of a Matrix (p64), row and column space (p66), definition of rank (p70)</li></ul>
+<h4>Watch</h4><ul><li><a href="https://www.youtube.com/watch?v=uQhTuRlWMxw" target="_blank" rel="noopener">3Blue1Brown, Inverse matrices, column space and null space (Ch. 7)</a></li><li><a href="https://www.youtube.com/watch?v=2IdtqGM6KWU" target="_blank" rel="noopener">MIT 18.06 (Strang), Lecture 11: Matrix spaces; rank 1</a></li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>A matrix whose rows are all identical has what rank?</summary><p>1 (if the row is nonzero). Every row is 1 × the same row. That is why sink heads look rank 1.</p></details>
+<details><summary>Our notebook first reported rank 255 for S, not 64. Why?</summary><p>GPT-2 computes in 32-bit floats, so the "zero" singular values come out near 10⁻⁸, not 0. With a tolerance of 10⁻⁵ of the largest singular value the count is exactly 64. Numerical rank always needs a tolerance (Stage 10).</p></details></div>
+</div></details>
+
+<details class="stage" open><summary><span class="n">Stage 4</span><span class="t">Triangular determinants, and Fact 2: A is exactly full rank</span><span class="star">★</span><span class="time">about 1 hr</span></summary><div class="body">
+<h4>In our paper</h4><p><b>Fact 2.</b> Causal attention is lower triangular with a positive diagonal, so its determinant is positive and it is invertible: rank exactly n. So "attention is low-rank" can never be exactly true, only approximately. This is also why E4 must re-mask after squishing.</p>
+<h4>The math</h4><div class="big-m">Theorem 3.2: A triangular  ⇒  det A = a₁₁ a₂₂ ⋯ aₙₙ
+Aᵢᵢ = softmax(...) &gt; 0 for all i  ⇒  det A &gt; 0  ⇒  A invertible  ⇒  rank A = n</div>
+<h4>Read</h4><ul><li>Ch. 3 Determinants handout: triangular matrices (p9), Theorem 3.2 determinant of a triangular matrix (p10)</li><li>Ch. 2 handout: invertible matrices (2.3) for "det ≠ 0 ⇔ invertible"</li></ul>
+<h4>Watch</h4><ul><li><a href="https://www.3blue1brown.com/lessons/determinant" target="_blank" rel="noopener">3Blue1Brown, The determinant (Ch. 6)</a></li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>Our smallest diagonal entry was 1.6 × 10⁻¹³. Is A still invertible?</summary><p>Yes, mathematically: the product of positive numbers is positive. But numerically it is nearly singular (smallest singular value about 10⁻²¹). Both are true, and that gap is the story of the paper.</p></details>
+<details><summary>Why does a rank-k approximation of A "leak into the future"?</summary><p>The best rank-k matrix is a sum of outer products uvᵀ, which are full squares, not triangles. They put weight above the diagonal, on words the model has not seen yet. A valid approximation must zero that triangle again.</p></details></div>
+</div></details>
+
+<details class="stage"><summary><span class="n">Stage 5</span><span class="t">Eigenvalues, and Fact 3: eigenvalues of A are its diagonal</span><span class="time">about 1.5 hrs</span></summary><div class="body">
+<h4>In our paper</h4><p><b>Fact 3.</b> A triangular matrix's eigenvalues are its diagonal entries. The first word only looks at itself, so A₁₁ = 1 and 1 is always an eigenvalue. The notebook checks this to 0.0 error.</p>
+<h4>The math</h4><div class="big-m">Av = λv          det(A − λI) = 0
+A triangular ⇒ det(A − λI) = (a₁₁ − λ)(a₂₂ − λ)⋯(aₙₙ − λ) ⇒ λᵢ = aᵢᵢ</div>
+<h4>Read</h4><ul><li>Ch. 7 Eigenvalues handout: 7.1 objectives and definition (p1–2), Example 7 and Theorem 7.3, eigenvalues of triangular matrices (p11)</li></ul>
+<h4>Watch</h4><ul><li><a href="https://www.youtube.com/watch?v=PFDu9oVAE-g" target="_blank" rel="noopener">3Blue1Brown, Eigenvectors and eigenvalues (Ch. 14)</a></li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>Are eigenvalues the same thing as singular values?</summary><p>No. Eigenvalues of A can be anything (here: the diagonal). Singular values are always ≥ 0 and are the square roots of the eigenvalues of AᵀA (Stage 6). For low-rank questions we need singular values.</p></details></div>
+</div></details>
+
+<details class="stage" open><summary><span class="n">Stage 6</span><span class="t">AᵀA, orthogonal diagonalisation, and the SVD</span><span class="star">★</span><span class="time">about 2 hrs</span></summary><div class="body">
+<h4>In our paper</h4><p>The SVD is not in the handouts, so we build it from Chapter 7. Every singular value we plot (E1, E3) is √(an eigenvalue of AᵀA).</p>
+<h4>The math</h4><div class="big-m">AᵀA is symmetric  ⇒  AᵀA = V Λ Vᵀ   (orthogonal V, Theorem on symmetric matrices, 7.3)
+σᵢ = √λᵢ ≥ 0,   uᵢ = A vᵢ / σᵢ
+A = U Σ Vᵀ = σ₁u₁v₁ᵀ + σ₂u₂v₂ᵀ + ⋯ + σᵣuᵣvᵣᵀ        (r = rank A)</div>
+<p class="small muted">Read the last line as the "recipe" from Part A: each term σᵢuᵢvᵢᵀ is one ingredient (a rank-1 outer product), sorted by importance σ₁ ≥ σ₂ ≥ ⋯.</p>
+<h4>Read</h4><ul><li>Ch. 7 Eigenvalues handout: 7.3 Symmetric Matrices and Orthogonal Diagonalization (p24), symmetric matrices (p26–27), orthogonal diagonalisation (p33–36)</li><li>Ch. 5 handout: orthonormal bases, 5.3 (Gram–Schmidt) for why U and V have orthonormal columns</li></ul>
+<h4>Watch / play</h4><ul><li><a href="https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/video-lectures/lecture-29-singular-value-decomposition/" target="_blank" rel="noopener">MIT 18.06 (Strang), Lecture 29: Singular value decomposition</a></li><li><a href="https://ocw.mit.edu/courses/18-065-matrix-methods-in-data-analysis-signal-processing-and-machine-learning-spring-2018/resources/lecture-6-singular-value-decomposition-svd/" target="_blank" rel="noopener">MIT 18.065 (Strang), Lecture 6: SVD for data and machine learning</a></li><li><a href="https://www.bewitched.com/demo/svd" target="_blank" rel="noopener">Interactive: SVD in action (rotate, stretch, rotate)</a></li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>Why is AᵀA always symmetric, with eigenvalues ≥ 0?</summary><p>(AᵀA)ᵀ = AᵀA. And xᵀAᵀAx = ‖Ax‖² ≥ 0, so every eigenvalue is ≥ 0 and has a real square root.</p></details>
+<details><summary>How many nonzero singular values does a rank-r matrix have?</summary><p>Exactly r. So "rank = number of nonzero singular values". For S that is 64; for A it is n.</p></details></div>
+</div></details>
+
+<details class="stage" open><summary><span class="n">Stage 7</span><span class="t">Low-rank approximation, energy and effective rank</span><span class="star">★</span><span class="time">about 1.5 hrs</span></summary><div class="body">
+<h4>In our paper</h4><p>E1 and E3 measure how fast σᵢ decay (k90, effective rank). E4 replaces each head by its best rank-k approximation and measures perplexity.</p>
+<h4>The math</h4><div class="big-m">Eckart–Young: Aₖ = Σᵢ₌₁ᵏ σᵢuᵢvᵢᵀ is the closest rank-k matrix to A,  ‖A − Aₖ‖²_F = σ²ₖ₊₁ + ⋯ + σ²ᵣ
+energy kept = (σ₁² + ⋯ + σₖ²) / (σ₁² + ⋯ + σᵣ²)        k90 = smallest k with energy ≥ 90%
+effective rank = exp(−Σ pᵢ log pᵢ),  pᵢ = σᵢ / Σⱼσⱼ         (Roy &amp; Vetterli, 2007)</div>
+<p class="small muted">Effective rank equals r when there are r equal singular values and the rest are zero, so it reads like a soft rank with no cut-off to choose.</p>
+<h4>Play</h4><ul><li>Part A, step 4 on this page (real GPT-2 heads)</li><li><a href="https://web-apps.thecoatlessprofessor.com/linear-algebra/svd-demo.html" target="_blank" rel="noopener">Interactive SVD demo: low-rank approximation and singular value decay</a></li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>Why can 90% energy still be a bad approximation for the model?</summary><p>Energy counts big numbers. A sink head's few huge entries (column 0) dominate the energy, while the small entries carry the actual language pattern. E4 shows it: 90% energy gives 2.9× worse perplexity.</p></details>
+<details><summary>Why use both k90 and effective rank?</summary><p>k90 depends on an arbitrary 90% cut and is dominated by the biggest σ. Effective rank uses the whole spectrum. They disagree a lot here (median 3 vs. 65), and the disagreement is itself a finding: one huge direction (the sink) plus a long tail.</p></details></div>
+</div></details>
+
+<details class="stage" open><summary><span class="n">Stage 8</span><span class="t">Softmax, stochastic matrices and Markov chains</span><span class="star">★</span><span class="time">about 1.5 hrs</span></summary><div class="body">
+<h4>In our paper</h4><p>After softmax, each row of A sums to 1: A is <b>row-stochastic</b>. E2: softmax <i>raises</i> rank (median 4.5×). E5: multiplying many stochastic matrices is running a Markov chain, and word 0 is an <b>absorbing state</b> (it only attends to itself), so everything converges to it.</p>
+<h4>The math</h4><div class="big-m">softmax(s)ⱼ = e^{sⱼ} / Σₗ e^{sₗ}             A 1 = 1   (each row sums to 1)
+A = D⁻¹ E,  E = exp(masked S),  D = diag(row sums)  ⇒  rank A = rank E   (D invertible)
+softmax(s + c·1) = softmax(s)   (a constant added to a row changes nothing)</div>
+<p class="small muted">Larson defines stochastic matrices with <b>columns</b> summing to 1; ours are the transposes (rows sum to 1). Same theory, transposed.</p>
+<h4>Read</h4><ul><li>Ch. 2 Matrices handout: 2.5 Markov Chains (p56), steady state and regular stochastic matrices (p62–64), absorbing Markov chains (p67–68)</li></ul>
+<h4>Watch</h4><ul><li><a href="https://www.youtube.com/watch?v=i3AkTO9HLXo" target="_blank" rel="noopener">Normalized Nerd, Markov Chains Clearly Explained! Part 1</a></li><li><a href="https://www.youtube.com/watch?v=KpKog-L9veg" target="_blank" rel="noopener">StatQuest, Neural Networks Part 5: ArgMax and SoftMax</a></li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>Why does dividing each row by its sum not change the rank?</summary><p>It is multiplying by an invertible diagonal matrix D⁻¹, and multiplying by an invertible matrix never changes rank. So any rank change in E2 comes from the exponential and the mask.</p></details>
+<details><summary>Why did we subtract each row's mean from S in E2b?</summary><p>Softmax ignores a constant added to a whole row, so that part of S does nothing to A. Removing it shows how much of S's rank actually matters (median effective rank 15 → 21).</p></details>
+<details><summary>Why does the gossip game always end on the first word?</summary><p>Row 1 of every A is (1, 0, 0, …): the first word only listens to itself, so it never changes. That makes it an absorbing state, and the product of many lower-triangular stochastic matrices sends every row towards (1, 0, 0, …).</p></details></div>
+</div></details>
+
+<details class="stage"><summary><span class="n">Stage 9</span><span class="t">The power method: repeated multiplication converges</span><span class="time">about 1 hr</span></summary><div class="body">
+<h4>In our paper</h4><p>E5's "attention only" path is <span class="m">X ← Ā X</span> repeated layer after layer: the same move as the power method. Repeated multiplication by a matrix whose dominant eigenvalue is 1 kills every other direction, leaving the steady state. Residuals (½(I + Ā)) shrink the gap and slow the collapse, as our curves show.</p>
+<h4>The math</h4><div class="big-m">power method: xₖ₊₁ = A xₖ / ‖A xₖ‖  → dominant eigenvector
+error shrinks like |λ₂ / λ₁|ᵏ        (closer eigenvalues ⇒ slower convergence)</div>
+<h4>Read</h4><ul><li>Ch. 10 Numerical Methods handout: 10.3 Power Method for Approximating Eigenvalues (p28), dominant eigenvalues (p30), the power method (p32–34)</li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>Why does adding a residual slow the collapse?</summary><p>½(I + Ā) has eigenvalues ½(1 + aᵢᵢ), all pulled towards 1, so the ratio |λ₂/λ₁| is closer to 1 and the power iteration converges more slowly: 2×10⁻² instead of 10⁻⁴ after 12 layers.</p></details></div>
+</div></details>
+
+<details class="stage"><summary><span class="n">Stage 10</span><span class="t">Floating point, conditioning and numerical rank</span><span class="time">about 45 min</span></summary><div class="body">
+<h4>In our paper</h4><p>Three places: (1) the rank of S needs a tolerance because of 32-bit rounding; (2) A is invertible but has σ_min ≈ 10⁻²¹, so it is extremely ill-conditioned; (3) LAPACK's 32-bit SVD failed to converge once in E4, so the code retries in 64-bit.</p>
+<h4>The math</h4><div class="big-m">condition number κ(A) = σ_max / σ_min         numerical rank = #{ σᵢ &gt; tol · σ₁ }
+float32 machine epsilon ≈ 1.2 × 10⁻⁷,  float64 ≈ 2.2 × 10⁻¹⁶</div>
+<h4>Read</h4><ul><li>Ch. 10 Numerical Methods handout: floating point and rounding error (p2–3), ill-conditioned systems, Example 5 (p12)</li></ul>
+<h4>Check yourself</h4><div class="quiz">
+<details><summary>Is a matrix with κ ≈ 10²¹ "full rank"?</summary><p>Exactly, yes. Numerically, no computer in float64 can tell it apart from a singular matrix. That is why the paper measures decay (k90, effective rank) rather than exact rank.</p></details></div>
+</div></details>
+
+<details class="stage" open><summary><span class="n">Stage 11</span><span class="t">Put it together: the notebook and the papers</span><span class="star">★</span><span class="time">about 3 hrs</span></summary><div class="body">
+<h4>Read the notebook in this order</h4>
+<table><thead><tr><th>Notebook section</th><th>Experiment</th><th>Stages it uses</th></tr></thead><tbody>
+<tr><td>2. Three facts</td><td>RQ0</td><td>3, 4, 5, 10</td></tr>
+<tr><td>3. Spectral survey</td><td>E1</td><td>6, 7</td></tr>
+<tr><td>4. Softmax and the sink</td><td>E2, E2b</td><td>3, 8</td></tr>
+<tr><td>5. Length scaling</td><td>E3</td><td>7</td></tr>
+<tr><td>6. Low-rank replacement</td><td>E4</td><td>4, 7</td></tr>
+<tr><td>7. Rank collapse</td><td>E5</td><td>1, 8, 9</td></tr>
+</tbody></table>
+<p class="small muted">File: <span class="m">Attention_Lowrank/notebooks/attention_lowrank_full.ipynb</span>. Section 8 prints every number; section 9 has the conclusions and limitations.</p>
+<h4>Watch first</h4><ul><li><a href="https://www.youtube.com/watch?v=eMlx5fFNoYc" target="_blank" rel="noopener">3Blue1Brown, Attention in transformers, step-by-step (Deep Learning Ch. 6)</a></li></ul>
+<h4>The papers we test</h4><ul>
+<li><a href="https://arxiv.org/abs/2006.04768" target="_blank" rel="noopener">Wang et al. (2020), Linformer: Self-Attention with Linear Complexity</a>. Claims a fixed rank works for any length. E3 tests it.</li>
+<li><a href="https://arxiv.org/abs/2002.07028" target="_blank" rel="noopener">Bhojanapalli et al. (ICML 2020), Low-Rank Bottleneck in Multi-head Attention Models</a>. Why rank(QKᵀ) ≤ d matters. Fact 1 and E2.</li>
+<li><a href="https://arxiv.org/abs/2103.03404" target="_blank" rel="noopener">Dong et al. (ICML 2021), Attention is not all you need: pure attention loses rank doubly exponentially</a>. E5.</li>
+<li><a href="https://arxiv.org/abs/2309.17453" target="_blank" rel="noopener">Xiao et al. (2023), Efficient Streaming Language Models with Attention Sinks</a>. Names the sink we found in E2b.</li>
+</ul>
+</div></details>
+</section>
+
+<!-- ======================================================================= PART C -->
+<section id="defend">
+<div class="eyebrow">Part C · Defend the paper</div>
+<h2>Questions you will probably be asked</h2>
+<div class="read qa">
+<details><summary>Why not just compute the rank of A?</summary><p>Because it is always n (Fact 2: triangular, positive diagonal). The interesting question is how fast its singular values decay, which is what k90, effective rank and E4 measure.</p></details>
+<details><summary>Is the data real?</summary><p>Yes. GPT-2 small's released weights and the WikiText-2 test split (real Wikipedia articles, 287,644 tokens). Our baseline perplexity is 25.17, using the Hugging Face sliding-window protocol. The GPT-2 paper reports 29.41 for this model size under a different protocol, so the two are not directly comparable.</p></details>
+<details><summary>What is the random-score baseline for?</summary><p>Any causal softmax matrix has some structure. Feeding each head Gaussian scores with the same spread tells us what to expect from structure alone, so "low-rank" means low compared to that (73 for k90), not just low in absolute terms.</p></details>
+<details><summary>Does your result disprove Linformer?</summary><p>No. Linformer trains its projections from the start, on encoder (non-causal) attention. We show that a <i>trained</i> causal GPT-2 cannot simply be truncated, and that its attention rank grows with length. Testing a model trained low-rank from the start is future work.</p></details>
+<details><summary>Why is the E4 baseline 44 and not 25?</summary><p>E4 scores each 256-token window on its own (less context, so harder guesses), to keep about 1,500 SVD-in-the-loop runs affordable on a laptop. All variants use the same windows, so the ratios are fair.</p></details>
+<details><summary>Why re-mask after truncating?</summary><p>A rank-k approximation spreads weight above the diagonal, onto future words. Without re-masking the model could see the word it is predicting. We ran that invalid version as a control: it is not even uniformly better (it helps at k = 4–8 and hurts elsewhere).</p></details>
+<details><summary>What would you do with more time?</summary><p>Repeat E1 and E4 on GPT-2 medium; renormalise rows after truncation; train a small model with low-rank attention to compare "truncate after training" with "low-rank from the start".</p></details>
+<details><summary>Where is the linear algebra, beyond running code?</summary><p>Every experiment tests a theorem: rank of a product (Fact 1), triangular determinant (Fact 2), triangular eigenvalues (Fact 3), symmetric diagonalisation of AᵀA (the SVD), Eckart–Young (E4), invertible diagonal scaling preserves rank (E2), Markov chains with an absorbing state and the power method (E5).</p></details>
+</div>
+</section>
+
+<!-- ======================================================================= PART D -->
+<section id="glossary">
+<div class="eyebrow">Part D · Every symbol</div>
+<h2>What every letter means</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Symbol</th><th>Name</th><th>Baby version</th><th>In GPT-2 small</th></tr></thead>
+<tbody>
+<tr><td class="m">n</td><td>sequence length</td><td>how many kids in the line</td><td>256 in E1/E4; 64 to 1,024 in E3</td></tr>
+<tr><td class="m">d</td><td>head size</td><td>how many numbers describe a word inside one head</td><td>64</td></tr>
+<tr><td class="m">Q, K, V</td><td>queries, keys, values</td><td>"what I'm looking for", "what I offer", "what I'll pass on"</td><td>each n × 64, per head</td></tr>
+<tr><td class="m">S = QKᵀ/√d</td><td>score matrix</td><td>how much each kid likes each other kid, before sharing stickers</td><td>n × n, rank ≤ 64</td></tr>
+<tr><td class="m">A</td><td>attention matrix</td><td>the sticker table</td><td>n × n, lower triangular, rows sum to 1</td></tr>
+<tr><td class="m">Ā</td><td>head-averaged attention</td><td>the average habit of all 12 heads in a layer</td><td>used in E5</td></tr>
+<tr><td class="m">σᵢ</td><td>singular values</td><td>how important ingredient i is</td><td>from √eigenvalues of AᵀA</td></tr>
+<tr><td class="m">uᵢ vᵢᵀ</td><td>singular vectors</td><td>the ingredient's column list and row list</td><td>one rank-1 outer product</td></tr>
+<tr><td class="m">Aₖ</td><td>rank-k approximation</td><td>the squished table</td><td>used in E4</td></tr>
+<tr><td class="m">k90</td><td>90%-energy rank</td><td>ingredients for 90% of the picture</td><td>median 3 (with sink), 40 (without)</td></tr>
+<tr><td class="m">erank</td><td>effective rank</td><td>soft ingredient count</td><td>median 65 of 256</td></tr>
+<tr><td class="m">PPL</td><td>perplexity</td><td>how many words the robot is torn between</td><td>25.17 (sliding window), 44.18 (E4 windows)</td></tr>
+<tr><td class="m">κ</td><td>condition number</td><td>how close to "can't undo"</td><td>about 10²¹ for A</td></tr>
+</tbody></table>
+</div>
+</section>
+
+<footer>
+Built from the executed notebook <span class="m">notebooks/attention_lowrank_full.ipynb</span> and <span class="m">tutorial_data.json</span> (exported by <span class="m">scripts/export_tutorial_data.py</span>) in the Attention_Lowrank repository. Lecture references are to the Larson <i>Elementary Linear Algebra</i> handouts in <span class="m">Lectures/</span>; page numbers are PDF pages.
+</footer>
+</main>
+
+<script>
+(async function () {
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const hex = h => { h = h.replace("#", ""); if (h.length === 3) h = [...h].map(c => c + c).join(""); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+  const mix = (a, b, t) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",")})`; };
+  let D;
+  try { D = await (await fetch("tutorial_data.json")).json(); }
+  catch (e) { document.querySelectorAll(".board").forEach(b => b.insertAdjacentHTML("beforeend", '<p class="caption">The data file did not load, so this figure is empty. Reload the page to try again.</p>')); return; }
+  const toks = D.tokens, n = toks.length;
+  const clean = t => t.replace(/^ /, "") || "␣";
+
+  /* ---------- heatmap helper (n x n with token labels) ---------- */
+  function heatmap(svg, M, opts = {}) {
+    svg.innerHTML = "";
+    const cell = opts.cell || 13, lab = opts.labels === false ? 4 : 70;
+    const W = lab + n * cell + 4, H = lab + n * cell + 4;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+    const c0 = css("--heat0"), c1 = css("--heat1"), neg = css("--coral"), grid = css("--line");
+    const vmax = opts.vmax || Math.max(...M.flat().map(Math.abs));
+    const g = el("g", { transform: `translate(${lab},${lab})` }, svg);
+    const rects = [];
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const v = M[i][j]; let fill;
+      const bad = v < -1e-3 || (j > i && Math.abs(v) > 1e-3);
+      if (bad) fill = mix(c0, neg, Math.min(1, Math.sqrt(Math.abs(v) / vmax)));
+      else fill = mix(c0, c1, Math.min(1, Math.sqrt(Math.max(v, 0) / vmax)));
+      const r = el("rect", { x: j * cell, y: i * cell, width: cell - 1, height: cell - 1, fill }, g);
+      r.dataset.i = i; rects.push(r);
+    }
+    el("rect", { x: -0.5, y: -0.5, width: n * cell, height: n * cell, fill: "none", stroke: grid }, g);
+    if (opts.labels !== false) {
+      toks.forEach((t, i) => {
+        const a = el("text", { x: lab - 4, y: lab + i * cell + cell * 0.75, "text-anchor": "end", "font-size": 9.5 }, svg); a.textContent = clean(t);
+        const b = el("text", { transform: `translate(${lab + i * cell + cell * 0.7},${lab - 4}) rotate(-60)`, "font-size": 9.5 }, svg); b.textContent = clean(t);
+      });
+    }
+    return { g, rects, cell, lab };
+  }
+
+  /* ---------- A1: real attention + row bars ---------- */
+  const heat1 = document.getElementById("heat1");
+  const notes = {
+    sink: h => `Layer ${h.layer}, head ${h.head}. Almost every word gives about ${Math.round(h.sink * 100)}% of its stickers to the first word, "Robert". This is an attention sink.`,
+    previous: h => `Layer ${h.layer}, head ${h.head}. Each word looks at the word right before it: a stripe just under the diagonal.`,
+    rich: h => `Layer ${h.layer}, head ${h.head}. Stickers are spread around: this head has the highest effective rank on this sentence (${h.erank} of ${n}).`,
+  };
+  function showRow(name, i) {
+    const A = D.heads[name].A;
+    document.getElementById("rowword").textContent = `"${clean(toks[i])}"`;
+    const items = A[i].map((v, j) => [v, j]).filter(x => x[1] <= i).sort((a, b) => b[0] - a[0]).slice(0, 5);
+    document.getElementById("rowbars").innerHTML = items.map(([v, j]) =>
+      `<div style="display:grid;grid-template-columns:7.5rem 1fr 3.2rem;gap:.5rem;align-items:center;font-size:.85rem;margin:.2rem 0">
+        <span class="m" style="overflow:hidden;text-overflow:ellipsis">${clean(toks[j]).replace(/</g, "&lt;")}</span>
+        <span class="bar"><i style="width:${(v * 100).toFixed(1)}%;background:var(--blue)"></i></span>
+        <span class="stat" style="text-align:right">${(v * 100).toFixed(0)}%</span></div>`).join("");
+  }
+  function drawA1() {
+    const name = document.querySelector('input[name="hsel"]:checked').value, h = D.heads[name];
+    const { rects } = heatmap(heat1, h.A, { vmax: 1 });
+    document.getElementById("headnote").textContent = notes[name](h);
+    rects.forEach(r => { const f = () => showRow(name, +r.dataset.i); r.addEventListener("mouseenter", f); r.addEventListener("click", f); });
+    showRow(name, n - 1);
+  }
+  document.querySelectorAll('input[name="hsel"]').forEach(r => r.addEventListener("change", drawA1));
+  drawA1();
+
+  /* ---------- A3: recipe builder ---------- */
+  const recipeSvg = document.getElementById("recipe");
+  const ING = [
+    { u: [1, .8, .6, .4, .2, .1], v: [1, .2, 0, .5, 0, .3], c: "--blue" },
+    { u: [0, .2, .5, .8, 1, .6], v: [0, .9, .3, 0, .7, 0], c: "--yellow" },
+    { u: [.5, 0, .3, 0, .6, 1], v: [.2, 0, 1, .1, 0, .8], c: "--green" },
+  ];
+  let nIng = 1;
+  function drawRecipe() {
+    recipeSvg.innerHTML = "";
+    const m = 6, cs = 30, off = 26 + 14 * 3;
+    const W = off + m * cs + 10, H = off + m * cs + 10;
+    recipeSvg.setAttribute("viewBox", `0 0 ${W} ${H}`); recipeSvg.setAttribute("width", W); recipeSvg.setAttribute("height", H);
+    const M = Array.from({ length: m }, (_, i) => Array.from({ length: m }, (_, j) => ING.slice(0, nIng).reduce((s, g) => s + g.u[i] * g.v[j], 0)));
+    const vmax = Math.max(...M.flat()), c0 = css("--heat0"), c1 = css("--heat1");
+    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++)
+      el("rect", { x: off + j * cs, y: off + i * cs, width: cs - 2, height: cs - 2, rx: 3, fill: mix(c0, c1, M[i][j] / vmax) }, recipeSvg);
+    ING.slice(0, nIng).forEach((g, k) => {
+      const col = css(g.c);
+      for (let i = 0; i < m; i++) el("rect", { x: 4 + k * 14, y: off + i * cs + 4, width: 10, height: cs - 10, rx: 2, fill: col, "fill-opacity": 0.15 + 0.85 * g.u[i] }, recipeSvg);
+      for (let j = 0; j < m; j++) el("rect", { x: off + j * cs + 4, y: 4 + k * 14, width: cs - 10, height: 10, rx: 2, fill: col, "fill-opacity": 0.15 + 0.85 * g.v[j] }, recipeSvg);
+    });
+    document.getElementById("rankout").textContent = nIng;
+    ["ing1", "ing2", "ing3"].forEach((id, k) => document.getElementById(id).classList.toggle("on", k + 1 === nIng));
+  }
+  ["ing1", "ing2", "ing3"].forEach((id, k) => document.getElementById(id).addEventListener("click", () => { nIng = k + 1; drawRecipe(); }));
+  drawRecipe();
+
+  /* ---------- A4: rank-k reconstruction ---------- */
+  const slider = document.getElementById("kslider"), remask = document.getElementById("remask");
+  slider.max = n; document.getElementById("kmax").textContent = n;
+  function drawA4() {
+    const name = document.querySelector('input[name="ksel"]:checked').value, h = D.heads[name];
+    const k = +slider.value; document.getElementById("kval").textContent = k;
+    const { U, s, Vt, A } = h;
+    const M = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => {
+      let v = 0; for (let t = 0; t < k; t++) v += s[t] * U[i][t] * Vt[t][j];
+      return remask.checked && j > i ? 0 : v;
+    }));
+    heatmap(document.getElementById("heat2"), M, { vmax: 1 });
+    const e2 = s.map(x => x * x), tot = e2.reduce((a, b) => a + b, 0);
+    const kept = e2.slice(0, k).reduce((a, b) => a + b, 0) / tot;
+    let num = 0, den = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { num += (A[i][j] - M[i][j]) ** 2; den += A[i][j] ** 2; }
+    document.getElementById("energy").textContent = (kept * 100).toFixed(1) + "%";
+    document.getElementById("energybar").style.width = (kept * 100) + "%";
+    document.getElementById("err").textContent = (Math.sqrt(num / den) * 100).toFixed(1) + "%";
+    let c = 0, k90 = n; for (let t = 0; t < n; t++) { c += e2[t] / tot; if (c >= 0.9) { k90 = t + 1; break; } }
+    document.getElementById("k90box").textContent = k90;
+    const sv = document.getElementById("sigmas"); sv.innerHTML = "";
+    const W = 300, H = 90, bw = W / n;
+    sv.setAttribute("viewBox", `0 0 ${W} ${H + 14}`); sv.setAttribute("width", W); sv.setAttribute("height", H + 14);
+    s.forEach((x, t) => el("rect", { x: t * bw + 1, y: H - (x / s[0]) * H, width: bw - 2, height: Math.max(1, (x / s[0]) * H), fill: t < k ? css("--yellow") : css("--line") }, sv));
+    const tx = el("text", { x: 0, y: H + 12, "font-size": 10 }, sv); tx.textContent = "σ₁ (biggest)";
+    const tx2 = el("text", { x: W, y: H + 12, "font-size": 10, "text-anchor": "end" }, sv); tx2.textContent = `σ${n}`;
+  }
+  slider.addEventListener("input", drawA4); remask.addEventListener("change", drawA4);
+  document.querySelectorAll('input[name="ksel"]').forEach(r => r.addEventListener("change", drawA4));
+  drawA4();
+
+  /* ---------- small chart helper ---------- */
+  function axes(svg, { W = 640, H = 300, xlog = false, ylog = false, xd, yd, xticks, yticks, xlabel, ylabel, fx = String, fy = String }) {
+    svg.innerHTML = ""; svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+    const m = { l: 62, r: 16, t: 12, b: 44 };
+    const tf = (v, d, a, b, lg) => { const f = lg ? Math.log : x => x; return a + (f(v) - f(d[0])) / (f(d[1]) - f(d[0])) * (b - a); };
+    const X = v => tf(v, xd, m.l, W - m.r, xlog), Y = v => tf(v, yd, H - m.b, m.t, ylog);
+    const grid = css("--line");
+    yticks.forEach(v => { el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: grid, "stroke-width": 1 }, svg); const t = el("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11 }, svg); t.textContent = fy(v); });
+    xticks.forEach(v => { const t = el("text", { x: X(v), y: H - m.b + 16, "text-anchor": "middle", "font-size": 11 }, svg); t.textContent = fx(v); });
+    el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: css("--faint") }, svg);
+    const xl = el("text", { x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle", "font-size": 12 }, svg); xl.textContent = xlabel;
+    const yl = el("text", { transform: `translate(14,${(m.t + H - m.b) / 2}) rotate(-90)`, "text-anchor": "middle", "font-size": 12 }, svg); yl.textContent = ylabel;
+    return { X, Y };
+  }
+  const line = (svg, pts, col, opts = {}) => {
+    el("polyline", { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: col, "stroke-width": opts.w || 2.4, "stroke-dasharray": opts.dash || "", "stroke-linejoin": "round" }, svg);
+    if (opts.dots !== false) pts.forEach(p => el("circle", { cx: p[0], cy: p[1], r: opts.r || 3.4, fill: col }, svg));
+  };
+
+  /* ---------- E1 heatmap 12x12 ---------- */
+  function drawE1() {
+    const svg = document.getElementById("e1heat"), K = D.e1.k90, cs = 34, off = 46, W = off + 12 * cs + 8, H = off + 12 * cs + 8;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+    const lo = css("--yellow"), hi = css("--panel2");
+    for (let l = 0; l < 12; l++) for (let h = 0; h < 12; h++) {
+      const v = K[l][h], t = Math.min(1, Math.log(v) / Math.log(256));
+      el("rect", { x: off + h * cs, y: off + l * cs, width: cs - 2, height: cs - 2, rx: 3, fill: mix(lo, hi, t) }, svg);
+      const tx = el("text", { x: off + h * cs + cs / 2 - 1, y: off + l * cs + cs / 2 + 4, "text-anchor": "middle", "font-size": 10.5, style: `fill:${t < 0.45 ? "#14161c" : css("--fg")}` }, svg);
+      tx.textContent = Math.round(v);
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = el("text", { x: off - 8, y: off + i * cs + cs / 2 + 4, "text-anchor": "end", "font-size": 11 }, svg); a.textContent = i;
+      const b = el("text", { x: off + i * cs + cs / 2 - 1, y: off - 8, "text-anchor": "middle", "font-size": 11 }, svg); b.textContent = i;
+    }
+    const L1 = el("text", { x: 4, y: off - 8, "font-size": 10 }, svg); L1.textContent = "layer ↓ head →";
+  }
+  drawE1();
+
+  /* ---------- E4 chart ---------- */
+  function drawE4() {
+    document.getElementById("pplbase").textContent = Math.round(D.e4.base);
+    const svg = document.getElementById("e4chart");
+    const { X, Y } = axes(svg, { xlog: true, ylog: true, xd: [0.8, 300], yd: [35, 1200], xticks: [1, 2, 4, 8, 16, 32, 64, 128, 256], yticks: [44, 100, 200, 500, 1000],
+      xlabel: "ingredients kept per head, k (of 256)", ylabel: "perplexity (lower = better)" });
+    const base = D.e4.base;
+    el("line", { x1: X(0.8), x2: X(300), y1: Y(base), y2: Y(base), stroke: css("--muted"), "stroke-dasharray": "5 4" }, svg);
+    const bt = el("text", { x: X(1), y: Y(base) - 6, "font-size": 11 }, svg); bt.textContent = `normal GPT-2 (${base})`;
+    line(svg, D.e4.rank.k.map((k, i) => [X(k), Y(D.e4.rank.ppl[i])]), css("--blue"));
+    D.e4.energy.mean_k.forEach((k, i) => {
+      el("rect", { x: X(k) - 5, y: Y(D.e4.energy.ppl[i]) - 5, width: 10, height: 10, transform: `rotate(45 ${X(k)} ${Y(D.e4.energy.ppl[i])})`, fill: css("--green") }, svg);
+      const pos = [[10, -8, "start"], [-10, 20, "end"], [10, 20, "start"]][i] || [10, -8, "start"];
+      const t = el("text", { x: X(k) + pos[0], y: Y(D.e4.energy.ppl[i]) + pos[1], "text-anchor": pos[2], "font-size": 11, style: `fill:${css("--green")}` }, svg);
+      t.textContent = D.e4.energy.variant[i].replace("energy ", "") .replace("0.999", "99.9%").replace("0.99", "99%").replace("0.9", "90%") + ` (k≈${Math.round(k)})`;
+    });
+  }
+  drawE4();
+
+  /* ---------- E3 chart ---------- */
+  function drawE3() {
+    const svg = document.getElementById("e3chart"), e = D.e3;
+    const { X, Y } = axes(svg, { xlog: true, ylog: true, xd: [56, 1180], yd: [6, 700], xticks: [64, 128, 256, 512, 1024], yticks: [10, 30, 100, 300],
+      xlabel: "text length n (tokens)", ylabel: "effective rank (median)" });
+    const pts = (g, col) => e[g].n.map((v, i) => [X(v), Y(e[g][col][i])]);
+    line(svg, pts("early", "erank_rand"), css("--muted"), { dash: "5 4", r: 2.5 });
+    line(svg, pts("early", "erank_A"), css("--blue"));
+    line(svg, pts("late", "erank_nosink"), css("--coral"), { dash: "6 3" });
+    line(svg, pts("late", "erank_A"), css("--violet"));
+  }
+  drawE3();
+
+  /* ---------- E5 gossip game + chart ---------- */
+  const G = D.gossip, chips = document.getElementById("chips");
+  const ramp = t => mix(css("--blue"), css("--yellow"), t);
+  chips.innerHTML = toks.map((t, i) => `<span class="chip" id="chip${i}" title="${clean(t).replace(/"/g, "&quot;")}">${clean(t).replace(/</g, "&lt;")}</span>`).join("");
+  let vals, depth, timer;
+  // Spread the starting values evenly by rank, so every word starts with a clearly different colour.
+  const order = G.start.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]);
+  const START = new Array(n); order.forEach(([, i], r) => START[i] = r / (n - 1));
+  const startSpread = 1;
+  function paint() {
+    vals.forEach((v, i) => document.getElementById("chip" + i).style.background = ramp(Math.max(0, Math.min(1, v))));
+    document.getElementById("g-depth").textContent = depth;
+    const sp = (Math.max(...vals) - Math.min(...vals)) / startSpread;
+    document.getElementById("g-spread").textContent = sp >= 0.001 ? (sp * 100).toFixed(1) + "%" : sp.toExponential(1).replace("e", "×10^");
+  }
+  function reset() { clearInterval(timer); vals = START.slice(); depth = 0; paint(); }
+  function step() {
+    const Ab = G.Abar[depth % 12], res = document.querySelector('input[name="gmode"]:checked').value === "res";
+    const nv = Ab.map(row => row.reduce((s, a, j) => s + a * vals[j], 0));
+    vals = res ? vals.map((v, i) => 0.5 * (v + nv[i])) : nv; depth++; paint();
+  }
+  document.getElementById("g-step").addEventListener("click", step);
+  document.getElementById("g-reset").addEventListener("click", reset);
+  document.querySelectorAll('input[name="gmode"]').forEach(r => r.addEventListener("change", reset));
+  document.getElementById("g-play").addEventListener("click", () => {
+    clearInterval(timer); let c = 0;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) { for (let i = 0; i < 12; i++) step(); return; }
+    timer = setInterval(() => { step(); if (++c >= 12) clearInterval(timer); }, 450);
+  });
+  reset();
+  function drawE5() {
+    const svg = document.getElementById("e5chart"), e = D.e5;
+    const { X, Y } = axes(svg, { H: 260, ylog: true, xd: [0, 48], yd: [1e-8, 1.5], xticks: [0, 12, 24, 36, 48], yticks: [1e-8, 1e-6, 1e-4, 1e-2, 1],
+      xlabel: "layer (depth); GPT-2 has 12, the rest cycles its layers", ylabel: "distance from collapse", fy: v => v === 1 ? "1" : "10^" + Math.round(Math.log10(v)) });
+    el("line", { x1: X(12), x2: X(12), y1: Y(1.5), y2: Y(1e-8), stroke: css("--faint"), "stroke-dasharray": "3 4" }, svg);
+    const pts = key => e.depth.map((d, i) => [d, e[key][i]]).filter(p => p[1] != null && p[1] > 0).map(p => [X(p[0]), Y(Math.max(p[1], 1e-8))]);
+    line(svg, pts("attention only"), css("--coral"), { r: 2 });
+    line(svg, pts("attention + residual"), css("--blue"), { r: 2 });
+    line(svg, pts("real GPT-2"), css("--fg"), { r: 2.5 });
+  }
+  drawE5();
+
+  /* re-draw colours when the theme changes */
+  const redraw = () => { drawA1(); drawRecipe(); drawA4(); paint(); drawE1(); drawE4(); drawE3(); drawE5(); };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+  new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>

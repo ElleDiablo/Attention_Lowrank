@@ -1,0 +1,335 @@
+<title>Attention Low-Rank Proposal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Public+Sans:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE work: a research proposal read by teammates and the instructor
+   IDEA a short conference paper printed on the same chalkboard-ink stock as the Topic 29 deck and the tutorial
+   PICTURE per-layer k90 chart: attention vs attention without token 1 vs random control
+   COLOUR ink-navy ground, chalk text, coral = attention as measured, blue = sink removed, muted = control
+   TYPE Fraunces headings, Public Sans body, Plex Mono for numbers
+   LAYOUT laptop: title + ask across the top, hero chart left with key figures right; phone: stacked */
+:root{color-scheme:dark;--bg:#111725;--panel:#182134;--panel2:#1f2a40;--line:#2c3953;--fg:#e9e6dc;--muted:#a3abbc;--faint:#6b7590;--blue:#63b3e8;--yellow:#f2c94c;--coral:#ef7d62;--green:#5cc39a;--display:"Fraunces",Georgia,serif;--body:"Public Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:light;--bg:#f6f4ee;--panel:#fff;--panel2:#efece3;--line:#d9d4c6;--fg:#1d2333;--muted:#545b6c;--faint:#8a90a0;--blue:#1f6fb2;--yellow:#8a6400;--coral:#c4502f;--green:#23845e}}
+:root[data-theme=light]{color-scheme:light;--bg:#f6f4ee;--panel:#fff;--panel2:#efece3;--line:#d9d4c6;--fg:#1d2333;--muted:#545b6c;--faint:#8a90a0;--blue:#1f6fb2;--yellow:#8a6400;--coral:#c4502f;--green:#23845e}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.62 var(--body);margin:0;overflow-x:clip}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+a{color:var(--blue);text-underline-offset:2px}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));padding-block:0 4rem}
+.read{max-width:70ch}
+h1,h2,h3{font-family:var(--display);font-weight:700;line-height:1.1;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(2rem,4.6vw,3.1rem);margin:0 0 .5rem}
+h2{font-size:clamp(1.45rem,3vw,1.9rem);margin:3.2rem 0 .6rem;padding-top:1.4rem;border-top:1px solid var(--line)}
+h3{font-size:1.15rem;font-weight:500;margin:1.8rem 0 .3rem}
+p{margin:.6rem 0}
+.lead{font-size:1.12rem;color:var(--muted);max-width:66ch}
+.by{color:var(--muted);font-size:.95rem;margin:.3rem 0 0}
+.m{font-family:var(--mono);font-size:.92em;white-space:nowrap}
+.eq{font-family:var(--mono);font-size:1rem;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:.7rem 1rem;margin:.8rem 0;overflow-x:auto;white-space:pre}
+header{padding-block:2.6rem 0}
+nav.toc{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.toc .in{max-width:1120px;margin:0 auto;padding:.5rem max(5vw,16px);display:flex;gap:1.1rem;overflow-x:auto;white-space:nowrap;font-size:.88rem}
+nav.toc a{color:var(--muted);text-decoration:none}
+nav.toc a:hover{color:var(--fg)}
+.top{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:1.4rem;margin-top:1.6rem;align-items:stretch}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}}
+.board{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem;margin:1.2rem 0}
+.top .board{margin:0}
+.btitle{font-weight:600;font-size:1rem;margin:0 0 .2rem}
+.bsub{color:var(--muted);font-size:.88rem;margin:0 0 .5rem}
+.fig{position:relative;min-height:320px}
+.fig.tall{min-height:360px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{fill:var(--muted);font:13px var(--body);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.key{display:flex;flex-direction:column;gap:.9rem}
+.kf{border-bottom:1px solid var(--line);padding-bottom:.8rem}
+.kf:last-child{border-bottom:0;padding-bottom:0}
+.kf b{display:block;font:500 clamp(1.6rem,3vw,2.1rem)/1.1 var(--mono);color:var(--fg)}
+.kf span{color:var(--muted);font-size:.9rem}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;font-size:.85rem;color:var(--muted);margin:.2rem 0 .4rem}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:.4rem}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.two .board{margin:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.93rem;margin:.6rem 0}
+th,td{text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.86rem}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.prop{border-left:3px solid var(--blue);padding:.2rem 0 .2rem 1rem;margin:1rem 0}
+.prop b:first-child{color:var(--blue)}
+.verdict{display:inline-block;font-size:.8rem;font-weight:600;padding:.1rem .5rem;border-radius:999px;background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green);white-space:nowrap}
+.verdict.no{background:color-mix(in srgb,var(--coral) 18%,transparent);color:var(--coral)}
+ol.refs{font-size:.9rem;color:var(--muted);padding-left:1.3rem}
+ol.refs li{margin:.3rem 0}
+.small{font-size:.88rem;color:var(--muted)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-weight:600;flex:0 0 38%}}
+</style>
+
+<header class="wrap">
+<h1>Does Attention Only Look Low-Rank?</h1>
+<p class="lead">A spectral study of all 144 attention heads of GPT-2 small on real Wikipedia text (WikiText-2). We test the assumption behind efficient-attention methods such as Linformer: that a trained transformer's attention matrices are approximately low-rank, with a rank that does not grow with input length.</p>
+<p class="by">Group project proposal, AI 211 Computational Linear Algebra for AI, UP Diliman · Hertz So Good: Judelle Enriquez-Gaza, John Bernard Villarosa, Rixdon Niño Mape</p>
+
+<div class="top">
+<div class="board">
+<p class="btitle">By energy, late layers look rank 1. Remove token 1 and that disappears.</p>
+<p class="bsub">Median k<sub>90</sub> per layer (singular values needed for 90% of the energy, out of 256). 144 heads × 50 passages.</p>
+<div class="legend"><span><i style="background:var(--coral)"></i>Attention A</span><span><i style="background:var(--blue)"></i>A without token 1</span><span><i style="background:var(--faint)"></i>Random-score control</span></div>
+<div class="fig" id="f-hero"><svg></svg></div>
+</div>
+<div class="board key">
+<div class="kf"><b>3.4 → 40</b><span>Median k<sub>90</sub> of 256, before and after removing the first token (random control: 73)</span></div>
+<div class="kf"><b>ρ = −0.76</b><span>Spearman correlation between a head's attention to token 1 and its k<sub>90</sub></span></div>
+<div class="kf"><b>n<sup>0.96–1.13</sup></b><span>Growth of effective rank with sequence length, 64 to 1,024 tokens. A fixed rank would be n<sup>0</sup>.</span></div>
+<div class="kf"><b>2.9×</b><span>Perplexity when every head keeps 90% of its energy. Staying within 5% needs k = 128 of 256.</span></div>
+</div>
+</div>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="in">
+<a href="#problem">Problem</a><a href="#data">Data</a><a href="#math">Linear algebra</a><a href="#results">Initial results</a><a href="#fit">Fit to the project specs</a><a href="#next">Remaining work</a><a href="#refs">References</a>
+</div></nav>
+
+<main class="wrap">
+
+<section id="problem">
+<h2>The problem: the quadratic cost of attention rests on an untested assumption</h2>
+<div class="read">
+<p>In a transformer, every token computes a weight for every earlier token. For one head these weights form an <span class="m">n × n</span> attention matrix <span class="m">A</span>, where <span class="m">n</span> is the number of tokens. Computing and storing it costs <span class="m">O(n²)</span> per head, and GPT-2 small has 144 heads. This quadratic cost is the main limit on how long an input a language model can read.</p>
+<p>A widely used remedy assumes <span class="m">A</span> is approximately low-rank. Linformer (Wang et al., 2020) projects keys and values down to a fixed dimension <span class="m">k</span> and argues that <span class="m">k</span> need not grow with <span class="m">n</span>. If that holds, each head can be stored as a few vectors instead of a full matrix.</p>
+<p>Whether it holds for a trained model on real text depends on how “low-rank” is measured. A matrix can concentrate most of its energy in a few singular values and still need many of them to do its job. The project therefore asks two separate questions:</p>
+<ol>
+<li><b>Does attention look low-rank?</b> Spectral measures (k<sub>90</sub>, effective rank) on every head, against a control that separates learned structure from structure every causal softmax matrix has.</li>
+<li><b>Does the model still work when attention is made low-rank?</b> Replace each head with its best rank-<span class="m">k</span> approximation inside the forward pass and measure perplexity.</li>
+</ol>
+<p>Related questions follow from the same matrices: what drives the low rank (we find the <i>attention sink</i>), how rank scales with <span class="m">n</span>, and why stacking attention layers without the rest of the network collapses every token to one vector (Dong et al., 2021).</p>
+</div>
+</section>
+
+<section id="data">
+<h2>Data: released GPT-2 weights on real Wikipedia text</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Item</th><th>Details</th></tr></thead>
+<tbody>
+<tr><td data-l="Item">Model</td><td data-l="Details">GPT-2 small (Radford et al., 2019), released weights via Hugging Face Transformers: 124M parameters, 12 layers × 12 heads, head size d = 64</td></tr>
+<tr><td data-l="Item">Corpus</td><td data-l="Details">WikiText-2 raw, test split (Merity et al., 2017): verified Good and Featured Wikipedia articles, 287,644 GPT-2 tokens</td></tr>
+<tr><td data-l="Item">Baseline</td><td data-l="Details">Perplexity 25.17 (sliding window, 1,024 context, stride 512, Hugging Face protocol). The GPT-2 paper reports 29.41 under a different protocol, so the two are not directly comparable.</td></tr>
+<tr><td data-l="Item">Samples</td><td data-l="Details">E1, E2: 50 non-overlapping 256-token passages spread through the test split. E3: 20 passages at each n = 64 to 1,024. E4: 64 windows of 256 tokens (16,384 tokens). E5: 20 passages.</td></tr>
+<tr><td data-l="Item">Matrices</td><td data-l="Details">Q and K recomputed from each layer's input with GPT-2's own weights; our causal softmax matches the model's attention to 3 × 10<sup>−7</sup>. 7,200 attention matrices per spectral survey.</td></tr>
+<tr><td data-l="Item">Control</td><td data-l="Details">For every head and passage, Gaussian scores with the same standard deviation as the real scores, passed through the same causal softmax. A head counts as low-rank because of learning only if it sits well below this control.</td></tr>
+</tbody></table></div>
+<p class="small">No synthetic data is used for any result. Everything runs on a laptop CPU (Apple M1 Pro) in about one hour; cached results reproduce the figures in about three minutes.</p>
+</section>
+
+<section id="math">
+<h2>Linear algebra: three exact facts, the SVD from AᵀA, and Markov chains</h2>
+<div class="read">
+<p>For one head with queries <span class="m">Q</span> and keys <span class="m">K</span> (both <span class="m">n × 64</span>), GPT-2 forms</p>
+<div class="eq">S = QKᵀ / √d          A = softmax_row(S + M)</div>
+<p>where the causal mask <span class="m">M</span> is −∞ above the diagonal and 0 elsewhere. The head outputs <span class="m">AV</span>: each output row is a weighted average of value vectors.</p>
+
+<h3>Three exact facts, each from a course result</h3>
+<div class="prop"><b>Proposition 1 (score rank).</b> rank(S) ≤ 64. Every column of QKᵀ is Q times a vector, so it lies in the column space of Q, whose dimension is at most d (Larson §4.6).</div>
+<div class="prop"><b>Proposition 2 (causal attention is invertible).</b> A is lower triangular with a strictly positive diagonal (the mask zeroes the upper triangle; softmax outputs are positive elsewhere). Its determinant is the product of the diagonal (Larson §3.1), so det A &gt; 0 and rank(A) = n exactly.</div>
+<div class="prop"><b>Proposition 3 (eigenvalues).</b> The eigenvalues of A are its diagonal entries A<sub>11</sub>, …, A<sub>nn</sub> (Larson §7.1), and A<sub>11</sub> = 1 because the first token can attend only to itself.</div>
+<p>Proposition 2 means “attention is low-rank” can never be literally true for a causal model. It can only mean the singular values decay quickly, and the project measures that decay.</p>
+
+<h3>Singular values from orthogonal diagonalization</h3>
+<p>The SVD is not in the course handouts, so we build it from Larson §7.3. AᵀA is symmetric, so AᵀA = VΛVᵀ with orthogonal V and eigenvalues λ<sub>i</sub> ≥ 0 (since xᵀAᵀAx = ‖Ax‖² ≥ 0). The singular values are σ<sub>i</sub> = √λ<sub>i</sub>, and</p>
+<div class="eq">A = Σ σᵢ uᵢ vᵢᵀ ,   uᵢ = A vᵢ / σᵢ
+‖A − A_k‖²_F = Σ_{i>k} σᵢ²     (Eckart–Young: A_k is the best rank-k matrix)</div>
+<p>Two measures of approximate rank: <b>k<sub>90</sub></b>, the smallest k holding 90% of Σσ<sub>i</sub>², which is dominated by the top singular values; and <b>effective rank</b> (Roy &amp; Vetterli, 2007), exp(−Σ p<sub>i</sub> log p<sub>i</sub>) with p<sub>i</sub> = σ<sub>i</sub>/Σσ<sub>j</sub>, which uses the whole spectrum.</p>
+
+<h3>Attention as a Markov chain</h3>
+<p>Each row of A sums to 1, so A is a (row-)stochastic matrix (Larson §2.5, transposed convention). A product of attention matrices across layers is a multi-step Markov chain, and by Proposition 3 token 1 is an <b>absorbing state</b>. Repeated multiplication acts like the power method (Larson §10.3): every direction except the dominant one dies out, which predicts rank collapse.</p>
+</div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Course result</th><th>Larson</th><th>Where it is used</th></tr></thead>
+<tbody>
+<tr><td data-l="Result">Rank, column space</td><td data-l="Larson">§4.6</td><td data-l="Used in">Proposition 1; why softmax raises rank (E2)</td></tr>
+<tr><td data-l="Result">Determinant of a triangular matrix</td><td data-l="Larson">§3.1</td><td data-l="Used in">Proposition 2; re-masking restores full rank (E4)</td></tr>
+<tr><td data-l="Result">Eigenvalues of a triangular matrix</td><td data-l="Larson">§7.1</td><td data-l="Used in">Proposition 3; the absorbing first token</td></tr>
+<tr><td data-l="Result">Orthogonal diagonalization of AᵀA</td><td data-l="Larson">§7.3</td><td data-l="Used in">SVD, k<sub>90</sub>, effective rank, rank-k truncation (E1–E4)</td></tr>
+<tr><td data-l="Result">Stochastic matrices, absorbing chains</td><td data-l="Larson">§2.5</td><td data-l="Used in">Attention sink, rank collapse (E2, E5)</td></tr>
+<tr><td data-l="Result">Power method</td><td data-l="Larson">§10.3</td><td data-l="Used in">Collapse rate with and without the residual (E5)</td></tr>
+<tr><td data-l="Result">Floating point, ill-conditioning</td><td data-l="Larson">§10.1</td><td data-l="Used in">Numerical rank of S; σ<sub>min</sub>(A) ≈ 10<sup>−21</sup> despite full rank</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="results">
+<h2>Initial results: attention looks low-rank, but does not behave low-rank</h2>
+<p class="read">All experiments below are complete and reproducible from the notebook <span class="m">attention_lowrank_full.ipynb</span>.</p>
+
+<h3>The three facts hold on the real model</h3>
+<div class="scroll"><table>
+<thead><tr><th>Check (passage 1, all 144 heads, n = 256)</th><th class="n">Value</th></tr></thead>
+<tbody>
+<tr><td>Numerical rank of S (tolerance 10<sup>−5</sup>σ<sub>1</sub>)</td><td class="n">64 in every head</td></tr>
+<tr><td>Smallest diagonal entry of A</td><td class="n">1.6 × 10⁻¹³</td></tr>
+<tr><td>Smallest singular value of A</td><td class="n">1.8 × 10⁻²¹</td></tr>
+<tr><td>A<sub>11</sub></td><td class="n">1 in every head</td></tr>
+<tr><td>Max |eigenvalue − diagonal entry|</td><td class="n">0</td></tr>
+</tbody></table></div>
+<p class="read">Every attention matrix is exactly invertible, yet its smallest singular value is about 10<sup>−21</sup>: full rank in exact arithmetic, nearly singular in floating point.</p>
+
+<h3>E1 and E2: the low energy rank is mostly the attention sink</h3>
+<div class="two">
+<div class="board">
+<p class="btitle">Heads that attend more to token 1 have lower k<sub>90</sub></p>
+<p class="bsub">Each dot is one head, averaged over 50 passages. Spearman ρ = −0.76, p &lt; 10<sup>−27</sup>.</p>
+<div class="fig" id="f-sink"><svg></svg></div>
+</div>
+<div class="read" style="align-self:center">
+<p>By energy, attention looks extremely low-rank: the median head needs k<sub>90</sub> = 3.4 of 256 singular values against 73 for the random control, and in layers 5–11 the median is 1.2.</p>
+<p>The cause is the <b>attention sink</b> (Xiao et al., 2024): many heads send most of their weight to the first token. A matrix whose rows are close to (1, 0, …, 0) is close to rank 1, so k<sub>90</sub> mostly measures <i>where</i> attention goes. Removing token 1 raises the median k<sub>90</sub> from 3.4 to 40 and the effective rank from 65 to 113.</p>
+<p>Softmax itself raises rank: effective rank is higher for A than for S in 90% of heads, by a median factor of 4.5. Row normalization cannot do this (it is an invertible diagonal scaling); the entrywise exponential and the triangular mask do.</p>
+</div>
+</div>
+
+<h3>E3: rank grows in proportion to sequence length</h3>
+<div class="two">
+<div class="board">
+<p class="btitle">Effective rank doubles when n doubles</p>
+<p class="bsub">Median over heads and 20 passages per length, log–log axes. Dotted line: proportional growth.</p>
+<div class="legend"><span><i style="background:var(--coral)"></i>A</span><span><i style="background:var(--blue)"></i>A without token 1</span><span><i style="background:var(--faint)"></i>Random control</span></div>
+<div class="fig" id="f-e3"><svg></svg></div>
+</div>
+<div class="read" style="align-self:center">
+<p>Fitting <span class="m">measure ∝ n<sup>b</sup></span> from n = 64 to 1,024 gives b = 0.96 to 1.13 for effective rank in every layer group, with or without token 1. The fixed-rank assumption is b = 0.</p>
+<p>The only flat curve is late-layer k<sub>90</sub> of A itself, which stays at 1 because of the sink; without token 1 it grows with b = 0.91. At n = 1,024 the median late-layer head without token 1 has effective rank 390.</p>
+</div>
+</div>
+
+<h3>E4: low energy is not low importance</h3>
+<div class="two">
+<div class="board">
+<p class="btitle">The model needs about half its singular values</p>
+<p class="bsub">Perplexity relative to the unmodified model (44.18 on these windows) with every head replaced by its rank-k approximation, re-masked.</p>
+<div class="legend"><span><i style="background:var(--coral)"></i>Fixed rank k</span><span><i style="background:var(--yellow)"></i>Energy-adaptive (90 / 99 / 99.9%)</span></div>
+<div class="fig" id="f-e4"><svg></svg></div>
+</div>
+<div class="read" style="align-self:center">
+<p><b>90% energy is far from enough.</b> Keeping 90% of each head's energy (26 singular values on average) raises perplexity 2.9-fold; 99% costs 8% and 99.9% costs 0.7%. A fixed rank needs k = 128 of 256 to stay within 5%.</p>
+<p><b>Errors compound with depth.</b> Rank 8 in any single layer costs 1.1% to 5.9%. The twelve single-layer costs sum to 32%, yet rank 8 in all layers at once costs 416%.</p>
+<p><b>Future leakage.</b> A<sub>k</sub> is a sum of outer products and puts weight on future tokens, so each approximation is re-masked; an invalid control that skips this step is reported for comparison. Re-masking restores full rank, as Proposition 2 predicts.</p>
+</div>
+</div>
+
+<h3>E5: attention alone collapses; the full model does not</h3>
+<div class="two">
+<div class="board">
+<p class="btitle">Pure attention drives all tokens to one vector</p>
+<p class="bsub">Distance from collapse ‖X − 1x̄ᵀ‖<sub>F</sub> / ‖X‖<sub>F</sub> by depth, log scale. Beyond 12, GPT-2's layers are cycled.</p>
+<div class="legend"><span><i style="background:var(--coral)"></i>Attention only</span><span><i style="background:var(--blue)"></i>Attention + residual</span><span><i style="background:var(--green)"></i>Real GPT-2</span></div>
+<div class="fig" id="f-e5"><svg></svg></div>
+</div>
+<div class="read" style="align-self:center">
+<p>Iterating X ← ĀX with the real head-averaged attention matrices falls from 0.78 to 1.2 × 10<sup>−4</sup> after 12 layers and to the numerical floor by layer 24, as the absorbing-chain and power-method view predicts.</p>
+<p>With a residual, X ← ½(I + Ā)X, the eigenvalues ½(1 + Ā<sub>ii</sub>) move toward 1, the gap to the dominant eigenvalue shrinks, and collapse slows (2.1 × 10<sup>−2</sup> after 12 layers). The real model stays far from collapse, so the MLPs and layer normalization actively keep tokens apart.</p>
+</div>
+</div>
+</section>
+
+<section id="fit">
+<h2>Why this project fits the specifications</h2>
+<div class="read">
+<p>The course asks for a problem that extends beyond class material and is investigated through mathematical analysis and computational experiments, “rather than merely implementing an existing algorithm or producing a software application.” This project tests a mathematical claim on real data, and the outcome was not known in advance.</p>
+</div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Rubric criterion (25% each)</th><th>What the project provides</th></tr></thead>
+<tbody>
+<tr><td data-l="Criterion">Mathematical understanding and analysis</td><td data-l="Evidence">Three propositions proved from Larson Ch. 3, 4 and 7; the SVD derived from orthogonal diagonalization of AᵀA; Eckart–Young error bound; Markov-chain and power-method analysis of stacked attention. Extends the course by introducing the SVD, effective rank and attention as a stochastic matrix.</td></tr>
+<tr><td data-l="Criterion">Computational experiments and implementation</td><td data-l="Evidence">Five experiments on 7,200+ real attention matrices, each with a control: random-score matrices (E1–E3), sink removal and row-mean removal (E2b), an invalid peeking variant (E4), and three dynamics paths (E5). Parameters are swept (n, k, energy level, layer).</td></tr>
+<tr><td data-l="Criterion">Interpretation of results and insights</td><td data-l="Evidence">The central finding is a disagreement between two definitions of low rank, explained by the sink. Unexpected results are explained, not just reported: softmax raising rank, sink-preserving truncation not helping, single-layer costs not adding, collapse slowing under a residual. Numerical stability is addressed (rank tolerance, σ<sub>min</sub> ≈ 10<sup>−21</sup>).</td></tr>
+<tr><td data-l="Criterion">Documentation and communication</td><td data-l="Evidence">A 7-page IEEE-format paper, an executed notebook with a shared helper module, cached CSV results, one figure per experiment, and a lecture-linked tutorial. Every number reproduces from public data.</td></tr>
+</tbody></table></div>
+
+<h3>Compared with the sample projects and other groups</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Question</th><th>Sample MLP projects (yield, natural frequency)</th><th>This project</th></tr></thead>
+<tbody>
+<tr><td data-l="Question">Real data?</td><td data-l="Sample"><span class="verdict no">No</span> FEA-generated</td><td data-l="This"><span class="verdict">Yes</span> released GPT-2 weights, Wikipedia text</td></tr>
+<tr><td data-l="Question">Is the answer already known in closed form?</td><td data-l="Sample"><span class="verdict no">Yes</span> stress = F/A; f₁ ∝ (t/L²)√(E/ρ)</td><td data-l="This"><span class="verdict">No</span> the outcome was open and partly contradicts a published assumption</td></tr>
+<tr><td data-l="Question">Is linear algebra the subject or a tool?</td><td data-l="Sample">A tool inside an MLP fit</td><td data-l="This">The subject: rank, spectra, determinants, eigenvalues, Markov chains</td></tr>
+<tr><td data-l="Question">Overlap with other groups?</td><td data-l="Sample">—</td><td data-l="This">None. Other topics: eigen-perturbation, DMD on dengue, least-squares collinearity, input–output sensitivity, body fitting. No group works on AI models.</td></tr>
+</tbody></table></div>
+<p class="read">It is also directly relevant to current work on long-context language models (Linformer, attention sinks, rank collapse), which makes it a credible portfolio and resume item for an AI degree.</p>
+</section>
+
+<section id="next">
+<h2>Remaining work before submission</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Task</th><th>Purpose</th><th>Owner</th></tr></thead>
+<tbody>
+<tr><td data-l="Task">Repeat E1 and E4 on GPT-2 medium (24 layers)</td><td data-l="Purpose">Check whether the sink effect and depth compounding hold at larger scale</td><td data-l="Owner">Experiments lead</td></tr>
+<tr><td data-l="Task">Renormalize rows after re-masking in E4</td><td data-l="Purpose">Keep the truncated matrix stochastic; isolate the effect of row sums</td><td data-l="Owner">Experiments lead</td></tr>
+<tr><td data-l="Task">Bound the E5 collapse rate by the second eigenvalue</td><td data-l="Purpose">Compare predicted and measured rates with and without the residual</td><td data-l="Owner">Math lead</td></tr>
+<tr><td data-l="Task">Paper revision, figures, presentation</td><td data-l="Purpose">Final report and slides; group review of every claim</td><td data-l="Owner">Documentation lead</td></tr>
+</tbody></table></div>
+<p class="small">Limitations stated in the paper: one model and one corpus; truncation after training without fine-tuning; 256-token windows in E4 for CPU cost; E5 uses head-averaged attention and a simplified residual.</p>
+</section>
+
+<section id="refs">
+<h2>References</h2>
+<ol class="refs">
+<li>S. Wang, B. Z. Li, M. Khabsa, H. Fang, H. Ma. “Linformer: Self-attention with linear complexity.” arXiv:2006.04768, 2020. <a href="https://arxiv.org/abs/2006.04768">arxiv.org/abs/2006.04768</a></li>
+<li>S. Bhojanapalli, C. Yun, A. S. Rawat, S. J. Reddi, S. Kumar. “Low-rank bottleneck in multi-head attention models.” ICML 2020. <a href="https://arxiv.org/abs/2002.07028">arxiv.org/abs/2002.07028</a></li>
+<li>Y. Dong, J.-B. Cordonnier, A. Loukas. “Attention is not all you need: Pure attention loses rank doubly exponentially with depth.” ICML 2021. <a href="https://arxiv.org/abs/2103.03404">arxiv.org/abs/2103.03404</a></li>
+<li>G. Xiao, Y. Tian, B. Chen, S. Han, M. Lewis. “Efficient streaming language models with attention sinks.” ICLR 2024. <a href="https://arxiv.org/abs/2309.17453">arxiv.org/abs/2309.17453</a></li>
+<li>C. Eckart, G. Young. “The approximation of one matrix by another of lower rank.” Psychometrika 1(3), 1936.</li>
+<li>O. Roy, M. Vetterli. “The effective rank: A measure of effective dimensionality.” EUSIPCO 2007.</li>
+<li>A. Radford et al. “Language models are unsupervised multitask learners.” OpenAI, 2019.</li>
+<li>S. Merity, C. Xiong, J. Bradbury, R. Socher. “Pointer sentinel mixture models.” ICLR 2017. <a href="https://arxiv.org/abs/1609.07843">arxiv.org/abs/1609.07843</a></li>
+<li>R. Larson. <i>Elementary Linear Algebra</i>, 8th ed. Cengage, 2017.</li>
+</ol>
+</section>
+</main>
+
+<script>
+{
+const D={"hero":{"layer":[0,1,2,3,4,5,6,7,8,9,10,11],"A":[67.2,23.7,65.6,41.9,13.0,5.0,1.2,1.1,1.2,1.0,1.5,1.1],"ns":[70.8,35.8,73.2,69.7,56.0,38.5,40.4,35.3,35.5,23.5,23.1,23.6],"r":[59.2,64.2,89.9,91.0,85.8,83.7,80.3,77.6,71.8,71.1,70.9,67.6]},"sc":[[0,0,0.034,36.1],[0,1,0.001,182.4],[0,2,0.036,35.8],[0,3,0.002,193.1],[0,4,0.009,141.0],[0,5,0.009,128.4],[0,6,0.03,32.1],[0,7,0.012,90.1],[0,8,0.024,44.3],[0,9,0.033,14.7],[0,10,0.025,142.4],[0,11,0.046,6.0],[1,0,0.03,94.8],[1,1,0.027,52.4],[1,2,0.02,20.9],[1,3,0.307,1.0],[1,4,0.102,26.5],[1,5,0.06,62.0],[1,6,0.067,27.8],[1,7,0.05,10.7],[1,8,0.098,3.3],[1,9,0.119,2.7],[1,10,0.003,11.9],[1,11,0.013,173.9],[2,0,0.149,49.4],[2,1,0.203,3.3],[2,2,0.069,134.0],[2,3,0.074,71.5],[2,4,0.321,76.4],[2,5,0.083,72.0],[2,6,0.125,21.5],[2,7,0.306,2.0],[2,8,0.117,72.7],[2,9,0.088,84.1],[2,10,0.026,59.6],[2,11,0.456,1.2],[3,0,0.546,6.6],[3,1,0.321,29.9],[3,2,0.159,91.2],[3,3,0.502,56.9],[3,4,0.517,1.0],[3,5,0.403,2.1],[3,6,0.169,69.1],[3,7,0.194,102.0],[3,8,0.206,68.4],[3,9,0.425,32.4],[3,10,0.535,8.6],[3,11,0.286,51.5],[4,0,0.393,35.5],[4,1,0.354,39.0],[4,2,0.514,1.0],[4,3,0.343,35.5],[4,4,0.553,1.0],[4,5,0.515,16.3],[4,6,0.458,6.1],[4,7,0.149,169.0],[4,8,0.455,1.0],[4,9,0.475,9.6],[4,10,0.578,1.0],[4,11,0.004,226.1],[5,0,0.653,2.4],[5,1,0.897,1.1],[5,2,0.515,15.9],[5,3,0.337,15.4],[5,4,0.505,16.9],[5,5,0.615,7.5],[5,6,0.713,9.6],[5,7,0.71,2.6],[5,8,0.728,1.1],[5,9,0.579,1.0],[5,10,0.281,11.2],[5,11,0.54,1.0],[6,0,0.328,37.5],[6,1,0.795,1.0],[6,2,0.485,1.0],[6,3,0.631,1.0],[6,4,0.335,3.0],[6,5,0.59,1.0],[6,6,0.564,1.0],[6,7,0.407,8.7],[6,8,0.461,52.8],[6,9,0.809,1.5],[6,10,0.62,1.0],[6,11,0.493,15.5],[7,0,0.513,38.6],[7,1,0.551,1.0],[7,2,0.912,1.0],[7,3,0.635,1.0],[7,4,0.727,1.0],[7,5,0.434,3.9],[7,6,0.532,1.0],[7,7,0.705,1.0],[7,8,0.558,10.6],[7,9,0.625,1.6],[7,10,0.781,1.8],[7,11,0.697,1.1],[8,0,0.536,1.0],[8,1,0.782,1.1],[8,2,0.293,2.1],[8,3,0.564,1.0],[8,4,0.685,2.5],[8,5,0.43,15.6],[8,6,0.601,1.3],[8,7,0.488,30.4],[8,8,0.462,3.3],[8,9,0.574,1.0],[8,10,0.561,1.0],[8,11,0.648,1.0],[9,0,0.513,1.9],[9,1,0.731,1.0],[9,2,0.529,1.1],[9,3,0.452,33.0],[9,4,0.678,1.0],[9,5,0.666,1.0],[9,6,0.698,1.0],[9,7,0.585,1.0],[9,8,0.509,1.4],[9,9,0.687,1.0],[9,10,0.632,4.5],[9,11,0.536,1.7],[10,0,0.48,1.9],[10,1,0.628,1.1],[10,2,0.515,1.2],[10,3,0.415,2.0],[10,4,0.393,2.9],[10,5,0.72,1.0],[10,6,0.608,1.0],[10,7,0.441,3.4],[10,8,0.618,1.0],[10,9,0.564,8.7],[10,10,0.62,1.0],[10,11,0.497,6.6],[11,0,0.124,7.6],[11,1,0.499,1.0],[11,2,0.542,1.0],[11,3,0.529,1.2],[11,4,0.34,1.2],[11,5,0.56,1.1],[11,6,0.598,1.0],[11,7,0.544,1.0],[11,8,0.0,63.9],[11,9,0.615,1.0],[11,10,0.402,4.4],[11,11,0.386,6.7]],"e3":{"n":[64,128,256,512,1024],"erank_A":[15.3,31.8,65.9,145.2,305.7],"erank_nosink":[30.3,58.4,113.8,224.9,450.0],"erank_rand":[34.8,68.9,136.8,272.5,543.9]},"fixed":[[1,23.208],[2,13.059],[4,8.048],[8,5.163],[16,3.174],[32,1.941],[64,1.327],[128,1.049],[192,1.014]],"en":[[25.9,2.932],[70.2,1.081],[124.1,1.007]],"e5":{"ao":[[0,0.781545394],[1,0.594377455],[2,0.457061791],[3,0.339869768],[4,0.196069635],[5,0.111977742],[6,0.048946929],[7,0.022647699],[8,0.008508197],[9,0.003467962],[10,0.001165957],[11,0.000369972],[12,0.000119509],[13,8.2268e-05],[14,4.9037e-05],[15,3.6565e-05],[16,2.2615e-05],[17,1.2223e-05],[18,3.797e-06],[19,1.404e-06],[20,3.85e-07],[21,1.26e-07],[22,4.3e-08],[23,3.5e-08],[24,3.1e-08],[25,1.9e-08],[26,1.7e-08],[27,1.8e-08],[28,2.5e-08],[29,2.9e-08],[30,4.3e-08],[31,4.1e-08],[32,4.4e-08],[33,3.8e-08],[34,3.8e-08],[35,3.5e-08],[36,3.1e-08],[37,1.9e-08],[38,1.7e-08],[39,1.8e-08],[40,2.5e-08],[41,2.9e-08],[42,4.4e-08],[43,4.1e-08],[44,4.4e-08],[45,3.8e-08],[46,3.8e-08],[47,3.5e-08],[48,3.1e-08]],"ar":[[0,0.781545394],[1,0.693858481],[2,0.575584523],[3,0.479280447],[4,0.342578559],[5,0.239510227],[6,0.150182143],[7,0.106395844],[8,0.072607385],[9,0.051553258],[10,0.036436075],[11,0.027195243],[12,0.020528357],[13,0.017779886],[14,0.01525013],[15,0.013387985],[16,0.011138492],[17,0.009011613],[18,0.006441371],[19,0.004782795],[20,0.003370167],[21,0.002444193],[22,0.001690257],[23,0.001176488],[24,0.000847652],[25,0.000733978],[26,0.000606233],[27,0.000528148],[28,0.000427641],[29,0.00033437],[30,0.000232534],[31,0.000167067],[32,0.00011428],[33,7.9873e-05],[34,5.2569e-05],[35,3.5609e-05],[36,2.4306e-05],[37,2.086e-05],[38,1.6689e-05],[39,1.4465e-05],[40,1.1643e-05],[41,8.978e-06],[42,6.033e-06],[43,4.213e-06],[44,2.781e-06],[45,1.896e-06],[46,1.227e-06],[47,8.1e-07],[48,5.32e-07]],"gpt":[[0,0.781545394],[1,0.673160577],[2,0.782523995],[3,0.954143847],[4,0.955582371],[5,0.95594087],[6,0.953284992],[7,0.946954766],[8,0.934057722],[9,0.917015876],[10,0.879139148],[11,0.773777504],[12,0.346217098]]}};
+const css=n=>`var(--${n})`;
+function chart(id,o){
+  const box=document.getElementById(id),s=box.querySelector('svg');
+  const draw=()=>{
+    const W=box.clientWidth,H=box.clientHeight,m={l:52,r:o.rpad||16,t:12,b:44};
+    const sx=o.xlog?Math.log10:x=>x,sy=o.ylog?Math.log10:y=>y;
+    const [x0,x1]=o.xd.map(sx),[y0,y1]=o.yd.map(sy);
+    const X=x=>m.l+(sx(x)-x0)/(x1-x0)*(W-m.l-m.r),Y=y=>H-m.b-(sy(y)-y0)/(y1-y0)*(H-m.t-m.b);
+    let g='';
+    const xt=W<520&&o.xtS?o.xtS:o.xt;
+    o.yt.forEach(v=>{g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${o.yf?o.yf(v):v}</text>`});
+    xt.forEach(v=>{g+=`<text x="${X(v)}" y="${H-m.b+18}" text-anchor="middle">${v}</text>`});
+    g+=`<text x="${(m.l+W-m.r)/2}" y="${H-6}" text-anchor="middle">${o.xl}</text>`;
+    g+=`<text transform="translate(13 ${(H-m.b+m.t)/2}) rotate(-90)" text-anchor="middle">${o.yl}</text>`;
+    if(o.extra)g+=o.extra(X,Y,W,H,m);
+    (o.series||[]).forEach(se=>{
+      const p=se.pts.map(([x,y])=>`${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
+      if(!se.dotsOnly)g+=`<polyline points="${p}" fill="none" stroke="${css(se.c)}" stroke-width="${se.w||2.5}" ${se.dash?'stroke-dasharray="5 4"':''} stroke-linejoin="round"/>`;
+      if(se.dots)se.pts.forEach(([x,y])=>{g+=`<circle cx="${X(x)}" cy="${Y(y)}" r="${se.r||4}" fill="${css(se.c)}" ${se.op?`fill-opacity="${se.op}"`:''}/>`});
+    });
+    if(o.note)g+=o.note(X,Y,W,H);
+    s.innerHTML=g;
+  };
+  const ro=new ResizeObserver(draw);ro.observe(box);
+}
+const h=D.hero,lay=h.layer;
+chart('f-hero',{xd:[0,11],yd:[0,100],xt:lay,xtS:[0,2,4,6,8,10],yt:[0,25,50,75,100],xl:'Layer',yl:'Median k₉₀ (of 256)',rpad:20,
+  series:[{pts:lay.map((l,i)=>[l,h.r[i]]),c:'faint',dash:1,dots:1,r:3},{pts:lay.map((l,i)=>[l,h.ns[i]]),c:'blue',dots:1},{pts:lay.map((l,i)=>[l,h.A[i]]),c:'coral',dots:1}],
+  note:(X,Y,W)=>`<text x="${X(7)}" y="${Y(1)-12}" text-anchor="middle" style="fill:var(--coral)">≈ 1 in layers 6–11</text>`});
+chart('f-sink',{xd:[0,1],yd:[1,256],ylog:1,xt:[0,0.2,0.4,0.6,0.8,1],yt:[1,4,16,64,256],xl:'Mean attention to token 1',yl:'k₉₀ (log scale)',
+  series:[{pts:D.sc.map(r=>[r[2],Math.max(1,r[3])]),c:'coral',dotsOnly:1,dots:1,r:3.5,op:.7}]});
+const e3=D.e3;
+chart('f-e3',{xd:[64,1024],yd:[10,800],xlog:1,ylog:1,xt:[64,128,256,512,1024],xtS:[64,256,1024],yt:[10,30,100,300],xl:'Sequence length n (tokens)',yl:'Effective rank',
+  extra:(X,Y)=>`<line x1="${X(64)}" y1="${Y(30.3)}" x2="${X(1024)}" y2="${Y(30.3*16)}" stroke="var(--muted)" stroke-dasharray="2 4"/>`,
+  series:[{pts:e3.n.map((n,i)=>[n,e3.erank_rand[i]]),c:'faint',dash:1,dots:1,r:3},{pts:e3.n.map((n,i)=>[n,e3.erank_nosink[i]]),c:'blue',dots:1},{pts:e3.n.map((n,i)=>[n,e3.erank_A[i]]),c:'coral',dots:1}]});
+chart('f-e4',{xd:[1,256],yd:[1,30],xlog:1,ylog:1,xt:[1,2,4,8,16,32,64,128,256],xtS:[1,4,16,64,256],yt:[1,1.05,2,5,10,20],yf:v=>v+'×',xl:'Singular values kept per head (k)',yl:'Perplexity ratio',
+  extra:(X,Y,W,H,m)=>`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(1.05)}" y2="${Y(1.05)}" stroke="var(--green)" stroke-dasharray="4 4"/><text x="${W-m.r}" y="${Y(1.05)-8}" text-anchor="end" style="fill:var(--green)">5% tolerance</text>`,
+  series:[{pts:D.fixed,c:'coral',dots:1},{pts:D.en,c:'yellow',dotsOnly:1,dots:1,r:6}],
+  note:(X,Y)=>{const p=D.en[0];return `<text x="${X(p[0])+10}" y="${Y(p[1])-10}" style="fill:var(--yellow)">90% energy: ${p[1].toFixed(1)}×</text>`}});
+chart('f-e5',{xd:[0,48],yd:[1e-8,1],ylog:1,xt:[0,12,24,36,48],yt:[1e-8,1e-6,1e-4,1e-2,1],yf:v=>v===1?'1':'10'+({'-8':'⁻⁸','-6':'⁻⁶','-4':'⁻⁴','-2':'⁻²'})[String(Math.round(Math.log10(v)))],xl:'Depth (layers applied)',yl:'Distance from collapse',
+  series:[{pts:D.e5.ao.map(([d,v])=>[d,Math.max(v,1e-8)]),c:'coral'},{pts:D.e5.ar,c:'blue'},{pts:D.e5.gpt,c:'green',dots:1,r:3}]});
+}
+</script>

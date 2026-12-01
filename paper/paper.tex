@@ -1,0 +1,365 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{multirow}
+\graphicspath{{figures/}}
+\newtheorem{proposition}{Proposition}
+
+\begin{document}
+
+\title{Does Attention Only Look Low-Rank? A Spectral Study of GPT-2 Attention on Real Text}
+
+\author{
+\IEEEauthorblockN{Judelle Enriquez-Gaza, John Bernard Villarosa, Rixdon Ni\~no Mape}
+\IEEEauthorblockA{AI 211: Computational Linear Algebra for AI\\
+University of the Philippines Diliman\\
+Quezon City, Philippines}
+}
+
+\maketitle
+
+\begin{abstract}
+Efficient-attention methods such as Linformer assume that a transformer's attention matrices are approximately low-rank, so that a fixed rank $k$ suffices at any sequence length. We test this assumption on all 144 heads of GPT-2 small, using real text from WikiText-2.
+
+We first prove three exact facts with elementary linear algebra. The score matrix $QK^\top$ has rank at most 64; causal attention is lower triangular with a positive diagonal, so it is always exactly full rank; and its eigenvalues are its diagonal entries. All three hold on the real model.
+
+By the usual energy measure, attention looks extremely low-rank: the median head needs 3 of 256 singular values for 90\% of its energy, against 73 for a random-score control. We show that this is mostly the \emph{attention sink}, the habit of sending most attention to the first token (Spearman $\rho=-0.76$). Without that token the median rises to 40. Effective rank grows in proportion to sequence length from 64 to 1,024 tokens (fitted exponent 0.96--1.13), contradicting the fixed-rank assumption.
+
+Replacing every head with its best rank-$k$ approximation inside the forward pass shows that low energy is not low importance. Keeping 90\% of each head's energy (26 singular values on average) raises perplexity 2.9-fold, and $k=128$ of 256 is needed to stay within 5\%. Errors compound with depth: rank 8 in any single layer costs 1--6\%, but 5.2-fold in all twelve. Finally, iterating the real attention matrices without the rest of the network collapses all tokens to one vector, as the Markov-chain view predicts, while the full model does not.
+\end{abstract}
+
+\begin{IEEEkeywords}
+attention, low-rank approximation, singular value decomposition, effective rank, transformers, GPT-2, Markov chains
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+In a transformer, every token decides how much to attend to every earlier token. These weights form an $n\times n$ \emph{attention matrix} $A$ for each head, where $n$ is the number of tokens. Computing and storing $A$ costs $O(n^2)$ per head, and GPT-2 small has 144 heads. This quadratic cost is the main obstacle to long inputs.
+
+A popular remedy assumes that $A$ is approximately low-rank. Linformer \cite{wang2020linformer} projects keys and values to a fixed dimension $k$ and argues that $k$ need not grow with $n$. If the assumption holds, attention can be stored as a few vectors instead of a full matrix.
+
+Whether it holds for a trained model on real text is an empirical question, and the answer depends on how ``low-rank'' is measured. A matrix can concentrate most of its energy in a few singular values and still need many of them to do its job. We therefore ask both whether attention \emph{looks} low-rank and whether the model still \emph{works} when attention is made low-rank.
+
+We make five contributions:
+\begin{enumerate}
+\item Three exact facts about attention matrices, each proved from a result in an introductory linear algebra course \cite{larson2017}, and verified on GPT-2 (Section~\ref{sec:prelim}).
+\item A spectral survey of all 144 heads against a random-score control, showing that energy-based low rank is driven by the attention sink \cite{xiao2024sinks} (Sections~\ref{sec:e1}--\ref{sec:e2}).
+\item Evidence that effective rank grows in proportion to sequence length, contradicting a fixed-rank assumption (Section~\ref{sec:e3}).
+\item A low-rank replacement experiment that measures perplexity, separating ``low energy'' from ``unimportant'', with a control for information leaked from future tokens (Section~\ref{sec:e4}).
+\item A rank-collapse experiment that connects stacked attention to absorbing Markov chains and the power method (Section~\ref{sec:e5}).
+\end{enumerate}
+
+%=====================================================================
+\section{Related Work}
+\textbf{Low-rank attention.} Linformer \cite{wang2020linformer} observed fast singular value decay in the attention of pretrained encoders and proposed fixed-rank projections, trained from the start. Bhojanapalli et al.~\cite{bhojanapalli2020} showed that the head size $d$ bounds the rank of the score matrix and called this a \emph{low-rank bottleneck}; they argued that $d$ should grow with $n$.
+
+\textbf{Rank collapse.} Dong et al.~\cite{dong2021} proved that pure self-attention, without residual connections or MLPs, loses rank doubly exponentially with depth, so all token representations converge to the same vector.
+
+\textbf{Attention sinks.} Xiao et al.~\cite{xiao2024sinks} found that language models send large attention weights to the first tokens regardless of their content, and called them \emph{attention sinks}.
+
+\textbf{Spectral measures.} The Eckart--Young theorem \cite{eckart1936} gives the best rank-$k$ approximation of a matrix through its singular value decomposition (SVD) \cite{golub2013,trefethen1997}. Roy and Vetterli \cite{roy2007} defined the \emph{effective rank} as the exponential of the entropy of the normalized singular values.
+
+Our study combines these threads on one model and one corpus, and adds the test that matters for compression: perplexity under low-rank attention.
+
+%=====================================================================
+\section{Preliminaries}\label{sec:prelim}
+\subsection{Attention as matrix products}
+For one head with $n$ tokens and head size $d=64$, GPT-2 forms queries $Q$ and keys $K$ (both $n\times d$) and values $V$ from the layer input. The \emph{score} and \emph{attention} matrices are
+\begin{equation}
+S=\frac{QK^\top}{\sqrt d},\qquad A=\mathrm{softmax}_{\mathrm{row}}\big(S+M\big),
+\end{equation}
+where the causal mask $M$ is $-\infty$ above the diagonal and $0$ elsewhere. The head outputs $AV$, so row $i$ of the output is a weighted average of the rows of $V$.
+
+\subsection{Three exact facts}
+\begin{proposition}[Score rank]\label{prop:score}
+$\operatorname{rank}(S)\le d=64$.
+\end{proposition}
+\begin{proof}
+Every column of $QK^\top$ is $Q$ times a vector, so it lies in the column space of $Q$, which has dimension at most $d$ \cite[Sec.~4.6]{larson2017}.
+\end{proof}
+
+\begin{proposition}[Causal attention is invertible]\label{prop:full}
+$A$ is lower triangular with positive diagonal, so $\det A>0$ and $\operatorname{rank}(A)=n$.
+\end{proposition}
+\begin{proof}
+The mask makes every entry above the diagonal $e^{-\infty}=0$. Softmax outputs are strictly positive elsewhere, so $A_{ii}>0$. The determinant of a triangular matrix is the product of its diagonal \cite[Thm.~3.2]{larson2017}, which is positive.
+\end{proof}
+
+\begin{proposition}[Eigenvalues]\label{prop:eig}
+The eigenvalues of $A$ are $A_{11},\dots,A_{nn}$, and $A_{11}=1$.
+\end{proposition}
+\begin{proof}
+For triangular $A$, $\det(A-\lambda I)=\prod_i(A_{ii}-\lambda)$ \cite[Thm.~7.3]{larson2017}. The first token attends only to itself, so row 1 is $(1,0,\dots,0)$.
+\end{proof}
+
+Proposition~\ref{prop:full} means that ``attention is low-rank'' can never be exactly true. It can only mean that the singular values decay quickly. The rest of the paper measures that decay.
+
+\subsection{Singular values from $A^\top A$}
+The SVD is not covered in our course handouts, so we build it from orthogonal diagonalization \cite[Sec.~7.3]{larson2017}. The matrix $A^\top A$ is symmetric, so $A^\top A=V\Lambda V^\top$ with orthogonal $V$ and eigenvalues $\lambda_i\ge 0$, since $x^\top A^\top A x=\lVert Ax\rVert^2\ge0$. The singular values are $\sigma_i=\sqrt{\lambda_i}$, sorted $\sigma_1\ge\sigma_2\ge\cdots$, and
+\begin{equation}
+A=\sum_{i=1}^{r}\sigma_i u_i v_i^\top,\qquad u_i=Av_i/\sigma_i .
+\end{equation}
+Each term is a rank-1 outer product. By Eckart--Young \cite{eckart1936}, keeping the first $k$ terms gives the closest rank-$k$ matrix $A_k$ in Frobenius norm, with $\lVert A-A_k\rVert_F^2=\sum_{i>k}\sigma_i^2$.
+
+\subsection{Measures of approximate rank}
+We use two measures:
+\begin{itemize}
+\item $k_{90}$: the smallest $k$ with $\sum_{i\le k}\sigma_i^2 \ge 0.9\sum_i\sigma_i^2$.
+\item Effective rank \cite{roy2007}: $\exp\!\big(-\sum_i p_i\log p_i\big)$ with $p_i=\sigma_i/\sum_j\sigma_j$. It equals $r$ when $r$ singular values are equal and the rest are zero.
+\end{itemize}
+$k_{90}$ is dominated by the largest singular values. Effective rank uses the whole spectrum and needs no cut-off.
+
+\subsection{Attention as a Markov chain}
+Each row of $A$ sums to 1, so $A$ is a (row-)stochastic matrix, the transpose of the column-stochastic convention in \cite[Sec.~2.5]{larson2017}. A product of attention matrices across layers is therefore a multi-step Markov chain. By Proposition~\ref{prop:eig}, token 1 is an \emph{absorbing state}: it only transitions to itself. Repeated multiplication behaves like the power method \cite[Sec.~10.3]{larson2017}, which removes every direction except the dominant one.
+
+%=====================================================================
+\section{Data and Methods}
+\subsection{Model and data}
+We use the released weights of GPT-2 small \cite{radford2019} (124M parameters, 12 layers $\times$ 12 heads, $d=64$) through Hugging Face Transformers \cite{wolf2020}, and the raw WikiText-2 test split \cite{merity2017}: Wikipedia articles, 287,644 GPT-2 tokens. No synthetic data is used.
+
+As a baseline, we compute perplexity with the sliding-window protocol of the Hugging Face documentation \cite{hfppl} (1,024-token context, stride 512) and obtain 25.17. Radford et al.\ report 29.41 for the same model size under their own non-overlapping, detokenized protocol \cite{radford2019}, so the two numbers are not directly comparable.
+
+For E1, E2 and E5 we take 50 non-overlapping 256-token windows spread evenly through the test split. Equations index tokens from 1; the figures and code index them from 0, so ``token 0'' in a figure is token 1 in the text.
+
+\subsection{Extracting $S$ and $A$}
+We recompute $Q$ and $K$ from each layer's input and GPT-2's own weights. Our causal softmax of $S$ matches the model's attention to $3\times10^{-7}$. Spectra are computed in 64-bit precision, except in E3 (32-bit, for speed).
+
+\subsection{Random-score control}
+Any causal softmax matrix has structure regardless of its input. For each head and passage we therefore draw Gaussian scores with the same standard deviation as the head's real causal scores, apply the causal softmax, and measure the same quantities. A head is low-rank \emph{because of learning} only if it falls well below this control.
+
+\subsection{Experiments}
+\begin{itemize}
+\item \textbf{E1, spectral survey:} $k_{90}$ and effective rank of $A$ for all 144 heads on 50 passages.
+\item \textbf{E2, softmax:} the same measures for $S$, compared with $A$.
+\item \textbf{E2b, sink and row constants:} $A$ with token 1 removed (rows and columns $2..n$), and $S$ with each row's mean subtracted. Softmax is invariant to adding a constant to a row, so the second change leaves $A$ unchanged.
+\item \textbf{E3, length:} 20 passages at each of $n=64,128,256,512,1{,}024$. We fit $\log(\text{measure})=a+b\log n$; $b=0$ is the fixed-rank assumption and $b=1$ is proportional growth.
+\item \textbf{E4, low-rank replacement:} inside the forward pass, each head's $A$ is replaced by $A_k$, and the upper triangle is zeroed again so that no token sees the future. Perplexity is measured on 64 non-overlapping 256-token windows (16,384 tokens), each scored on its own. Variants: fixed $k$ from 1 to 192 in all heads; column 1 kept exactly with the rest at rank $k$; per-head adaptive $k$ holding 90\%, 99\% or 99.9\% of the energy; rank 8 in one layer at a time; and an invalid control that skips re-masking.
+\item \textbf{E5, rank collapse:} starting from the token embeddings $X_0$ of 20 passages, we iterate $X_{\ell+1}=\bar A_\ell X_\ell$ (attention only) and $X_{\ell+1}=\tfrac12(I+\bar A_\ell)X_\ell$ (attention with a residual), where $\bar A_\ell$ is layer $\ell$'s head-averaged attention. We continue for 48 steps by cycling the 12 layers, and compare with GPT-2's real hidden states. Collapse is measured by $\lVert X-\mathbf 1\bar x^\top\rVert_F/\lVert X\rVert_F$, which is 0 exactly when all tokens are equal.
+\end{itemize}
+
+All runs use a laptop CPU (Apple M1 Pro). The full pipeline takes about one hour; E4 performs about 1,500 SVDs per configuration.
+
+%=====================================================================
+\section{Results}
+\subsection{The three facts hold on real data}
+Table~\ref{tab:facts} checks Propositions~\ref{prop:score}--\ref{prop:eig} on one passage. The score matrices have numerical rank exactly 64 once a tolerance suited to 32-bit arithmetic is used; without it, rounding noise near $10^{-8}\sigma_1$ is counted as rank. Every attention matrix is invertible, yet its smallest singular value is about $10^{-21}$: exactly full rank, but numerically almost singular (Fig.~\ref{fig:facts}).
+
+\begin{table}[t]
+\centering
+\caption{The three facts on GPT-2 (passage 1, all 144 heads, $n=256$)}
+\label{tab:facts}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Check & Value \\
+\midrule
+Numerical rank of $S$ (tolerance $10^{-5}\sigma_1$) & 64 in all heads \\
+Smallest diagonal entry of $A$ & $1.6\times10^{-13}$ \\
+Smallest $\log\det A$ & $-3{,}126$ \\
+Smallest singular value of $A$ & $1.8\times10^{-21}$ \\
+Max row-sum error of $A$ & $3.3\times10^{-7}$ \\
+$A_{11}$ & 1 in all heads \\
+Max $|$eigenvalues $-$ diagonal$|$ (layer 5, head 1) & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fact1_fact2_one_head.png}
+\caption{One head (layer 5, head 1). Left: scores $S$. Middle: attention $A$ (square root for visibility). Right: singular values divided by the largest. Those of $S$ drop to rounding noise after index 64 (Proposition~\ref{prop:score}); those of $A$ decay but never reach zero (Proposition~\ref{prop:full}).}
+\label{fig:facts}
+\end{figure*}
+
+\subsection{E1: by energy, attention looks very low-rank}\label{sec:e1}
+The median head needs $k_{90}=3.4$ of 256 singular values, against 73 for the random-score control, and 101 of 144 heads need fewer than 26 (Table~\ref{tab:e1}, Fig.~\ref{fig:heat}). Layers 5--11 are the extreme case: the median $k_{90}$ is 1.2. By effective rank the picture is milder: the median head is at 65, about half the control (137). In layers 0--4, attention is close to the control (median 114 against 133), and 24 of the 26 heads that lie above the control are in these layers.
+
+\begin{table}[t]
+\centering
+\caption{Medians over heads (each head averaged over 50 passages), $n=256$}
+\label{tab:e1}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{$k_{90}$} & \multicolumn{2}{c}{Effective rank} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Matrix & L0--4 & L5--11 & L0--4 & L5--11 \\
+\midrule
+Attention $A$ & 35.7 & 1.2 & 114.4 & 40.0 \\
+$A$, token 1 removed & 58.2 & 32.8 & 136.4 & 101.3 \\
+Random-score control & 80.1 & 71.8 & 133.4 & 138.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{e1_k90_heatmap.png}
+\caption{$k_{90}$ of attention for every head (mean over 50 passages). Lighter = fewer singular values needed. Most heads in layers 5--11 need one.}
+\label{fig:heat}
+\end{figure}
+
+\subsection{E2 and E2b: softmax adds rank; the sink removes it}\label{sec:e2}
+\textbf{Softmax raises rank.} Effective rank is higher for $A$ than for $S$ in 90\% of heads, by a median factor of 4.5. The exponential is a nonlinear, entrywise map, and the mask makes $A$ triangular. Row normalization cannot change rank, because it multiplies by an invertible diagonal matrix.
+
+\textbf{Row constants.} Removing each row's mean from $S$ raises its median effective rank only from 15.1 to 21.0. So part of $S$'s apparent concentration is a row-constant component that softmax ignores, but most of it is not.
+
+\textbf{The sink.} Heads that send more attention to token 1 have lower $k_{90}$ (Spearman $\rho=-0.76$, $p<10^{-27}$; Fig.~\ref{fig:sink}). Removing token 1 raises the median $k_{90}$ from 3.4 to 40 and the median effective rank from 65 to 113. In layers 5--11, $k_{90}$ goes from 1.2 to 32.8 (Table~\ref{tab:e1}, Fig.~\ref{fig:e2}). A matrix whose rows are nearly $(1,0,\dots,0)$ is nearly rank 1, so $k_{90}$ mostly measures \emph{where} attention goes, not how rich its pattern is.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{e2b_sink_vs_k90.png}
+\caption{$k_{90}$ of each head against the average attention it pays to the first token (``token 0'' in the plot), coloured by layer.}
+\label{fig:sink}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{e2_e2b_softmax_and_sink.png}
+\caption{Left: effective rank by layer for $S$, $S$ with row means removed, $A$, and $A$ without the first token, with the random-score control. Right: $k_{90}$ before and after removing the first token, head by head.}
+\label{fig:e2}
+\end{figure*}
+
+\subsection{E3: rank grows with length}\label{sec:e3}
+Table~\ref{tab:e3} gives the fitted growth exponents. Effective rank grows almost exactly in proportion to $n$ in both layer groups, with or without token 1 ($b=0.96$--$1.13$). The only flat curve is $k_{90}$ in layers 5--11, which stays at 1 because of the sink; without token 1 it grows with $b=0.91$ (Fig.~\ref{fig:e3}). At $n=1{,}024$, the median late-layer head without token 1 has effective rank 390.
+
+\begin{table}[t]
+\centering
+\caption{Growth exponent $b$ in measure $\propto n^b$, $n=64$ to $1{,}024$}
+\label{tab:e3}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{$k_{90}$} & \multicolumn{2}{c}{Effective rank} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Matrix & L0--4 & L5--11 & L0--4 & L5--11 \\
+\midrule
+Attention $A$ & 1.02 & 0.00 & 1.03 & 1.13 \\
+$A$, token 1 removed & 0.96 & 0.91 & 0.98 & 0.96 \\
+Random-score control & 1.02 & 0.96 & 0.99 & 0.99 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{e3_length_scaling.png}
+\caption{Effective rank (left) and $k_{90}$ (right) against sequence length, medians over heads and 20 passages per length (bands: interquartile range). Every curve except late-layer $k_{90}$ rises in parallel with the full-rank line.}
+\label{fig:e3}
+\end{figure*}
+
+\subsection{E4: low energy is not low importance}\label{sec:e4}
+On the E4 windows the unmodified model has perplexity 44.18 (higher than 25.17 because each 256-token window is scored without earlier context). Table~\ref{tab:e4} and Fig.~\ref{fig:e4} show the effect of low-rank attention.
+
+\begin{table}[t]
+\centering
+\caption{Perplexity with rank-$k$ attention in every head (baseline 44.18)}
+\label{tab:e4}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Variant & Mean $k$ & Perplexity & Ratio \\
+\midrule
+Rank $k$, all heads & 1 & 1025.4 & 23.21 \\
+ & 8 & 228.1 & 5.16 \\
+ & 32 & 85.8 & 1.94 \\
+ & 64 & 58.6 & 1.33 \\
+ & 128 & 46.4 & 1.05 \\
+ & 192 & 44.8 & 1.01 \\
+\midrule
+Energy-adaptive, 90\% & 25.9 & 129.6 & 2.93 \\
+Energy-adaptive, 99\% & 70.2 & 47.8 & 1.08 \\
+Energy-adaptive, 99.9\% & 124.1 & 44.5 & 1.01 \\
+\midrule
+Rank 8, one layer only & 8 & 44.7--46.8 & 1.01--1.06 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{e4_low_rank_replacement.png}
+\caption{Left: perplexity relative to the baseline against the rank kept per head, for plain rank $k$, rank $k$ with column 1 kept exactly, energy-adaptive truncation, and the invalid control that sees future tokens. Right: increase when only one layer is compressed to rank 8.}
+\label{fig:e4}
+\end{figure*}
+
+Three results stand out.
+\begin{enumerate}
+\item \emph{90\% energy is far from enough.} It costs a 2.9-fold increase in perplexity; 99\% costs 8\% and 99.9\% costs 0.7\%. A fixed rank needs $k=128$, half of $n$, to stay within 5\%.
+\item \emph{Errors compound with depth.} Rank 8 in a single layer costs between 1.1\% (layer 6) and 5.9\% (layer 2). The twelve single-layer increases sum to 32\%, yet compressing all layers at once costs 416\%. The damage in a layer correlates only weakly with that layer's effective rank (Spearman 0.31).
+\item \emph{The sink is not the problem to solve.} Keeping column 1 exactly helps only at $k\le2$ (18.2-fold instead of 23.2-fold at $k=1$) and is slightly worse from $k=4$ on, because plain rank-$k$ already spends its first singular value on the sink.
+\end{enumerate}
+
+\textbf{Future leakage.} $A_k$ is a sum of outer products, which are full squares, so it places weight on future tokens. The invalid control that keeps this weight is not uniformly better: it is better at $k=4$--$8$ and worse at $k=1$--$2$ and $16$--$64$. Re-masking is still required for a valid result, but it also restores rank, as Proposition~\ref{prop:full} implies.
+
+\subsection{E5: attention alone collapses; the full model does not}\label{sec:e5}
+Fig.~\ref{fig:e5} tracks the distance from collapse. With attention only, it falls from 0.78 to $1.2\times10^{-4}$ after 12 layers and reaches the numerical floor of about $3\times10^{-8}$ by layer 24; the effective rank of the token matrix falls from 120 to 1.0. The residual version collapses more slowly ($2.1\times10^{-2}$ after 12 layers, $5.3\times10^{-7}$ after 48). This matches the power-method view: $\tfrac12(I+\bar A)$ has eigenvalues $\tfrac12(1+\bar A_{ii})$, pulled towards 1, so the second-largest eigenvalue is closer to the first and convergence is slower. The real GPT-2 hidden states stay far from collapse (0.35 at the output, about 0.95 in the middle layers), so MLPs and layer normalization actively keep tokens apart.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{e5_rank_collapse.png}
+\caption{Left: distance from collapse $\lVert X-\mathbf 1\bar x^\top\rVert_F/\lVert X\rVert_F$ by depth (log scale). Right: effective rank of the token matrix $X$. Medians over 20 passages; bands show the interquartile range. Beyond depth 12, the two attention-only paths cycle GPT-2's layers. The last real-GPT-2 point includes the final layer normalization.}
+\label{fig:e5}
+\end{figure*}
+
+%=====================================================================
+\section{Discussion}
+\textbf{Two meanings of ``low-rank''.} Energy-based measures say GPT-2's attention is nearly rank 1; perplexity says it needs about half its singular values. The two agree once the sink is removed. A head whose rows are dominated by $(1,0,\dots,0)$ has one huge singular value, which dominates the energy, and a long tail of small ones that carry the language-specific pattern. Claims that attention is low-rank should therefore state whether they survive removing the first token.
+
+\textbf{Implications for efficient attention.} Our results do not rule out Linformer, which trains its projections from the start and targets non-causal encoders. They do show that a trained causal model cannot simply be truncated, and that the rank it uses grows with $n$, so a fixed-rank projection would have to be learned rather than read off the trained matrices.
+
+\textbf{Why the theory predicts the outcome.} Proposition~\ref{prop:full} says causal attention is exactly invertible; E4 shows the practical consequence, since every valid low-rank approximation must be re-masked, which restores full rank. Proposition~\ref{prop:eig} and the Markov-chain view explain both the sink (token 1 is an absorbing state) and the collapse in E5. Table~\ref{tab:course} maps each result to the course material.
+
+\begin{table}[t]
+\centering
+\caption{Course results used in this study \cite{larson2017}}
+\label{tab:course}
+\begin{tabular}{@{}p{0.47\columnwidth}lp{0.2\columnwidth}@{}}
+\toprule
+Result & Section & Used in \\
+\midrule
+Rank, column space & 4.6 & Prop.~\ref{prop:score}, E2 \\
+Determinant of a triangular matrix & 3.1 & Prop.~\ref{prop:full}, E4 \\
+Eigenvalues of a triangular matrix & 7.1 & Prop.~\ref{prop:eig} \\
+Orthogonal diagonalization of $A^\top A$ & 7.3 & SVD, E1--E4 \\
+Stochastic matrices, absorbing chains & 2.5 & E2, E5 \\
+Power method & 10.3 & E5 \\
+Floating point, ill-conditioning & 10.1 & numerical rank \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Limitations.}
+\begin{itemize}
+\item One model (GPT-2 small) and one corpus (WikiText-2); larger models may behave differently.
+\item E4 truncates after training, with no fine-tuning.
+\item E4 uses 256-token windows to keep about 1,500 SVDs per configuration affordable on a laptop CPU.
+\item After re-masking we do not renormalize rows, so they no longer sum exactly to 1.
+\item E5 uses head-averaged attention and a simplified residual; it isolates the attention mechanism, not GPT-2's full layer.
+\end{itemize}
+
+%=====================================================================
+\section{Conclusion}
+GPT-2's attention looks extremely low-rank by energy, but mostly because many heads attend to the first token. Without it, attention is high-rank, its rank grows in proportion to sequence length, and the model needs about half of its singular values to keep its perplexity. Elementary linear algebra explains each part: rank bounds, triangular determinants and eigenvalues, the SVD built from $A^\top A$, and Markov chains with an absorbing state.
+
+Future work will repeat E1 and E4 on larger GPT-2 models, renormalize rows after truncation, and compare post-hoc truncation with a model trained with low-rank attention from the start.
+
+\section*{Data and Code Availability}
+GPT-2 weights and WikiText-2 are public through Hugging Face; the WikiText-2 files we used are also included in our repository, \url{https://github.com/ElleDiablo/Attention_Lowrank}. The notebook \texttt{notebooks/attention\_lowrank\_full.ipynb}, the helper module \texttt{src/lowrank\_lib.py}, and the cached results and figures there reproduce every number in this paper.
+
+\begin{thebibliography}{99}
+\bibitem{wang2020linformer} S. Wang, B. Z. Li, M. Khabsa, H. Fang, and H. Ma, ``Linformer: Self-attention with linear complexity,'' arXiv:2006.04768, 2020.
+\bibitem{bhojanapalli2020} S. Bhojanapalli, C. Yun, A. S. Rawat, S. J. Reddi, and S. Kumar, ``Low-rank bottleneck in multi-head attention models,'' in \emph{Proc. ICML}, 2020.
+\bibitem{dong2021} Y. Dong, J.-B. Cordonnier, and A. Loukas, ``Attention is not all you need: Pure attention loses rank doubly exponentially with depth,'' in \emph{Proc. ICML}, 2021.
+\bibitem{xiao2024sinks} G. Xiao, Y. Tian, B. Chen, S. Han, and M. Lewis, ``Efficient streaming language models with attention sinks,'' in \emph{Proc. ICLR}, 2024.
+\bibitem{eckart1936} C. Eckart and G. Young, ``The approximation of one matrix by another of lower rank,'' \emph{Psychometrika}, vol. 1, no. 3, pp. 211--218, 1936.
+\bibitem{roy2007} O. Roy and M. Vetterli, ``The effective rank: A measure of effective dimensionality,'' in \emph{Proc. EUSIPCO}, 2007, pp. 606--610.
+\bibitem{larson2017} R. Larson, \emph{Elementary Linear Algebra}, 8th ed. Boston, MA: Cengage Learning, 2017.
+\bibitem{golub2013} G. H. Golub and C. F. Van Loan, \emph{Matrix Computations}, 4th ed. Baltimore, MD: Johns Hopkins Univ. Press, 2013.
+\bibitem{trefethen1997} L. N. Trefethen and D. Bau III, \emph{Numerical Linear Algebra}. Philadelphia, PA: SIAM, 1997.
+\bibitem{radford2019} A. Radford, J. Wu, R. Child, D. Luan, D. Amodei, and I. Sutskever, ``Language models are unsupervised multitask learners,'' OpenAI, Tech. Rep., 2019.
+\bibitem{merity2017} S. Merity, C. Xiong, J. Bradbury, and R. Socher, ``Pointer sentinel mixture models,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{wolf2020} T. Wolf \emph{et al.}, ``Transformers: State-of-the-art natural language processing,'' in \emph{Proc. EMNLP: System Demonstrations}, 2020, pp. 38--45.
+\bibitem{hfppl} Hugging Face, ``Perplexity of fixed-length models,'' Transformers documentation. [Online]. Available: \url{https://huggingface.co/docs/transformers/perplexity}
+\end{thebibliography}
+
+\end{document}
