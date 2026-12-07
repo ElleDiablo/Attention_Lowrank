@@ -2,7 +2,7 @@
 
 A spectral study of all 144 attention heads of GPT-2 small on real Wikipedia text (WikiText-2). We test the assumption behind efficient-attention methods such as Linformer: that a trained transformer's attention matrices are approximately low-rank, with a rank that does not grow with input length.
 
-Group project, AI 211 Computational Linear Algebra for AI, UP Diliman · **Hertz So Good:** Judelle Enriquez-Gaza, John Bernard Villarosa, Rixdon Niño Mape
+Independent project, AI 211 Computational Linear Algebra for AI, UP Diliman · **Judelle Enriquez-Gaza**
 
 **Paper:** [`paper/paper.pdf`](paper/paper.pdf) · **Notebook:** [`notebooks/attention_lowrank_full.ipynb`](notebooks/attention_lowrank_full.ipynb)
 
@@ -145,14 +145,14 @@ With a residual, X ← ½(I + Ā)X, the eigenvalues ½(1 + Āᵢᵢ) move toward
 
 ![E5 rank collapse](figures/e5_rank_collapse.png)
 
-## Remaining work before submission
+## Future work
 
-| Task | Purpose | Owner |
-|---|---|---|
-| Repeat E1 and E4 on GPT-2 medium (24 layers) | Check whether the sink effect and depth compounding hold at larger scale | Experiments lead |
-| Renormalize rows after re-masking in E4 | Keep the truncated matrix stochastic; isolate the effect of row sums | Experiments lead |
-| Bound the E5 collapse rate by the second eigenvalue | Compare predicted and measured rates with and without the residual | Math lead |
-| Paper revision, figures, presentation | Final report and slides; group review of every claim | Documentation lead |
+| Task | Purpose |
+|---|---|
+| Repeat E1 and E4 on GPT-2 medium (24 layers) | Check whether the sink effect and depth compounding hold at larger scale |
+| Renormalize rows after re-masking in E4 | Keep the truncated matrix stochastic; isolate the effect of row sums |
+| Bound the E5 collapse rate by the second eigenvalue | Compare predicted and measured rates with and without the residual |
+| Paper revision, figures, presentation | Final write-up and slides |
 
 Limitations stated in the paper: one model and one corpus; truncation after training without fine-tuning; 256-token windows in E4 for CPU cost; E5 uses head-averaged attention and a simplified residual.
 
